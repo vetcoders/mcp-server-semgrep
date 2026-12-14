@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "hooks": {
+    "afterFileEdit": [
+      {
+        "command": "node ./agent/hooks/post-edit-scan.mjs"
+      }
+    ]
+  }
+}
