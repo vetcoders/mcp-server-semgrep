@@ -1,0 +1,521 @@
+import { ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js';
+import { ingestDocument } from './findings/normalize.js';
+import { IngestError } from './findings/types.js';
+import type { CodeFinding } from './findings/types.js';
+import { queryBlastRadius, relativeImpactTarget } from './loctree/client.js';
+import { executeScan } from './scan.js';
+import { safeReadFile, safeWriteFile } from './security/io.js';
+import { capText, LIMITS } from './security/limits.js';
+import { pathInsideRoot, validateAbsolutePath } from './security/paths.js';
+import { redactSecrets } from './security/redact.js';
+import { matchBoundedRegex } from './security/regex.js';
+import { getSemgrepFindings, parseSemgrepResults } from './security/results.js';
+import type { SemgrepFinding } from './security/results.js';
+import { asRecord, optionalString, parseResultsFile, parseScanArgs, requiredString } from './security/schema.js';
+import { ALLOWED_LANGUAGE, ALLOWED_SEVERITY, buildRuleYaml } from './security/yaml.js';
+
+export const SERVER_VERSION = '1.0.1';
+
+type ToolResult = {
+  content: Array<{ type: 'text'; text: string }>;
+  isError?: boolean;
+};
+
+function textResult(text: string, isError = false): ToolResult {
+  const safe = capText(redactSecrets(text));
+  return {
+    content: [{ type: 'text', text: safe }],
+    ...(isError ? { isError: true } : {}),
+  };
+}
+
+function findingKey(finding: SemgrepFinding): string {
+  return `${finding.check_id ?? ''}:${finding.path ?? ''}:${finding.start?.line ?? ''}:${finding.start?.col ?? ''}`;
+}
+
+export const toolDefinitions = [
+  {
+    name: 'scan_directory',
+    description: 'Scans a directory with the local semgrep or opengrep CLI. Does not install either engine.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        path: { type: 'string', description: 'Absolute path inside an allowed workspace root' },
+        config: { type: 'string', description: 'auto, a registry id such as p/security, or an absolute rule file' },
+        engine: { type: 'string', enum: ['semgrep', 'opengrep'], description: 'CLI to execute. Defaults to semgrep.' },
+      },
+      required: ['path'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'list_rules',
+    description: 'Lists well-known Semgrep registry collections. It does not contact the network.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        language: { type: 'string', description: 'Optional language name used only as a label' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'analyze_results',
+    description: 'Summarizes a Semgrep JSON results file by severity and rule.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        results_file: { type: 'string', description: 'Absolute path to a JSON results file inside an allowed root' },
+      },
+      required: ['results_file'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'create_rule',
+    description: 'Writes one Semgrep rule YAML file. Pattern and message are emitted as quoted scalars.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        output_path: { type: 'string' },
+        pattern: { type: 'string' },
+        language: { type: 'string' },
+        message: { type: 'string' },
+        severity: { type: 'string', enum: ['ERROR', 'WARNING', 'INFO'] },
+        id: { type: 'string' },
+      },
+      required: ['output_path', 'pattern', 'language', 'message'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'filter_results',
+    description: 'Filters a Semgrep JSON results file. Regular expressions run with a hard time limit.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        results_file: { type: 'string' },
+        severity: { type: 'string', enum: ['ERROR', 'WARNING', 'INFO'] },
+        rule_id: { type: 'string' },
+        path_pattern: { type: 'string' },
+        language: { type: 'string' },
+        message_pattern: { type: 'string' },
+      },
+      required: ['results_file'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'export_results',
+    description: 'Writes Semgrep JSON results as json, sarif, or text.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        results_file: { type: 'string' },
+        output_file: { type: 'string' },
+        format: { type: 'string', enum: ['json', 'sarif', 'text'] },
+      },
+      required: ['results_file', 'output_file'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'compare_results',
+    description: 'Compares two Semgrep JSON result files and reports added, removed, and unchanged findings.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        old_results: { type: 'string' },
+        new_results: { type: 'string' },
+      },
+      required: ['old_results', 'new_results'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'ingest_sarif',
+    description: 'Normalizes SARIF 2.1.0 or Semgrep/OpenGrep JSON into one finding list. Paths in the document are data and are not opened.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        results_file: { type: 'string', description: 'Absolute path to a SARIF or Semgrep JSON file' },
+        document: { type: 'string', description: 'Inline JSON document, mutually exclusive with results_file' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'enrich_findings',
+    description: 'Attaches Loctree blast radius to findings by running the loct or loctree CLI (or its MCP stdio server) when installed. Loctree is source-available (BUSL-1.1). When it is absent, each finding is returned with available: false.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        root: { type: 'string', description: 'Absolute repository root inside an allowed workspace root' },
+        findings_file: { type: 'string', description: 'Absolute path to normalized findings JSON or SARIF/Semgrep JSON' },
+        findings: { type: 'array', description: 'Inline findings with at least a path' },
+        depth: { type: 'integer', minimum: 1, maximum: 5 },
+      },
+      required: ['root'],
+      additionalProperties: false,
+    },
+  },
+];
+
+export async function dispatchTool(name: string, rawArgs: unknown): Promise<ToolResult> {
+  switch (name) {
+    case 'scan_directory':
+      return handleScanDirectory(rawArgs);
+    case 'list_rules':
+      return handleListRules(rawArgs);
+    case 'analyze_results':
+      return handleAnalyzeResults(rawArgs);
+    case 'create_rule':
+      return handleCreateRule(rawArgs);
+    case 'filter_results':
+      return handleFilterResults(rawArgs);
+    case 'export_results':
+      return handleExportResults(rawArgs);
+    case 'compare_results':
+      return handleCompareResults(rawArgs);
+    case 'ingest_sarif':
+      return handleIngest(rawArgs);
+    case 'enrich_findings':
+      return handleEnrich(rawArgs);
+    default:
+      throw new McpError(ErrorCode.MethodNotFound, `Unknown tool: ${name}`);
+  }
+}
+
+async function handleScanDirectory(rawArgs: unknown): Promise<ToolResult> {
+  const args = parseScanArgs(rawArgs, process.env);
+  const scanPath = validateAbsolutePath(args.path, 'path');
+  const config = validateAbsolutePath(args.config, 'config');
+  const result = await executeScan({ engine: args.engine, config, scanPath });
+  return textResult(result.text, !result.ok);
+}
+
+function handleListRules(rawArgs: unknown): ToolResult {
+  const args = asRecord(rawArgs ?? {}, 'arguments');
+  const language = optionalString(args, 'language', 32);
+  if (language !== undefined && !ALLOWED_LANGUAGE.test(language)) {
+    throw new McpError(ErrorCode.InvalidParams, 'language contains invalid characters or exceeds allowed format');
+  }
+  const languageNote = language ? `\n(Filter requested for language: ${language})\n` : '';
+  const pro = process.env.SEMGREP_APP_TOKEN
+    ? `
+Pro rule collections can be selected with an r/ registry id when SEMGREP_APP_TOKEN is set in the server environment. The token is not printed.
+`
+    : '';
+  return textResult(`Available Semgrep registry collections:
+${languageNote}
+- p/ci
+- p/security
+- p/performance
+- p/best-practices
+${pro}
+Pass one of these as scan_directory.config. This list is static and is not fetched from the network.`);
+}
+
+async function readResults(filePath: string): Promise<SemgrepFinding[]> {
+  const confined = validateAbsolutePath(filePath, 'results_file');
+  const content = await safeReadFile(confined, LIMITS.maxReadBytes);
+  return getSemgrepFindings(parseSemgrepResults(content));
+}
+
+async function handleAnalyzeResults(rawArgs: unknown): Promise<ToolResult> {
+  const { file } = parseResultsFile(rawArgs);
+  const findings = await readResults(file);
+  const bySeverity: Record<string, number> = {};
+  const byRule: Record<string, number> = {};
+  for (const finding of findings) {
+    const severity = finding.extra?.severity || 'unknown';
+    const rule = finding.check_id || 'unknown';
+    bySeverity[severity] = (bySeverity[severity] ?? 0) + 1;
+    byRule[rule] = (byRule[rule] ?? 0) + 1;
+  }
+  return textResult(JSON.stringify({
+    total_findings: findings.length,
+    by_severity: bySeverity,
+    by_rule: byRule,
+  }, null, 2));
+}
+
+async function handleCreateRule(rawArgs: unknown): Promise<ToolResult> {
+  const args = asRecord(rawArgs ?? {}, 'arguments');
+  const outputPath = validateAbsolutePath(requiredString(args, 'output_path', LIMITS.maxPathLength), 'output_path');
+  const yaml = buildRuleYaml({
+    id: optionalString(args, 'id', 128) ?? 'custom_rule',
+    pattern: requiredString(args, 'pattern', LIMITS.maxPatternLength),
+    language: requiredString(args, 'language', 32),
+    message: requiredString(args, 'message', LIMITS.maxMessageLength),
+    severity: optionalString(args, 'severity', 16) ?? 'WARNING',
+  });
+  await safeWriteFile(outputPath, yaml);
+  return textResult(`Rule successfully created at ${outputPath}`);
+}
+
+async function handleFilterResults(rawArgs: unknown): Promise<ToolResult> {
+  const { args, file } = parseResultsFile(rawArgs);
+  let findings = await readResults(file);
+  const severity = optionalString(args, 'severity', 16);
+  if (severity !== undefined) {
+    const upper = severity.toUpperCase();
+    if (!ALLOWED_SEVERITY.has(upper)) {
+      throw new McpError(ErrorCode.InvalidParams, 'severity must be one of: ERROR, WARNING, INFO');
+    }
+    findings = findings.filter((finding) => (finding.extra?.severity ?? '').toUpperCase() === upper);
+  }
+  const ruleId = optionalString(args, 'rule_id', LIMITS.maxRuleIdLength);
+  if (ruleId !== undefined) {
+    if (/[\0\n\r]/.test(ruleId)) {
+      throw new McpError(ErrorCode.InvalidParams, 'rule_id contains control characters');
+    }
+    findings = findings.filter((finding) => finding.check_id === ruleId);
+  }
+  const language = optionalString(args, 'language', 32);
+  if (language !== undefined) {
+    if (!ALLOWED_LANGUAGE.test(language)) {
+      throw new McpError(ErrorCode.InvalidParams, 'language contains invalid characters or exceeds allowed format');
+    }
+    findings = findings.filter((finding) => finding.extra?.metadata?.language === language);
+  }
+  findings = await filterByPattern(findings, optionalString(args, 'path_pattern', LIMITS.maxRegexLength), 'path_pattern', (finding) => finding.path ?? '');
+  findings = await filterByPattern(findings, optionalString(args, 'message_pattern', LIMITS.maxRegexLength), 'message_pattern', (finding) => finding.extra?.message ?? '');
+  const truncated = findings.length > LIMITS.maxReturnedFindings;
+  return textResult(JSON.stringify({
+    results: findings.slice(0, LIMITS.maxReturnedFindings),
+    truncated,
+  }, null, 2));
+}
+
+async function filterByPattern(
+  findings: SemgrepFinding[],
+  pattern: string | undefined,
+  paramName: string,
+  read: (finding: SemgrepFinding) => string,
+): Promise<SemgrepFinding[]> {
+  if (pattern === undefined || pattern.length === 0) {
+    return findings;
+  }
+  const limited = findings.slice(0, LIMITS.maxRegexSamples);
+  const matches = await matchBoundedRegex(pattern, limited.map(read), paramName);
+  return limited.filter((_, index) => matches[index] === true);
+}
+
+async function handleExportResults(rawArgs: unknown): Promise<ToolResult> {
+  const args = asRecord(rawArgs ?? {}, 'arguments');
+  const resultsFile = validateAbsolutePath(requiredString(args, 'results_file', LIMITS.maxPathLength), 'results_file');
+  const outputFile = validateAbsolutePath(requiredString(args, 'output_file', LIMITS.maxPathLength), 'output_file');
+  const format = optionalString(args, 'format', 16) ?? 'text';
+  if (format !== 'json' && format !== 'sarif' && format !== 'text') {
+    throw new McpError(ErrorCode.InvalidParams, 'format must be json, sarif, or text');
+  }
+  const content = await safeReadFile(resultsFile, LIMITS.maxReadBytes);
+  const results = parseSemgrepResults(content);
+  const findings = getSemgrepFindings(results).slice(0, LIMITS.maxFindings);
+  let output = '';
+  if (format === 'json') {
+    output = JSON.stringify({ ...results, results: findings }, null, 2);
+  } else if (format === 'sarif') {
+    output = JSON.stringify(toSarif(findings), null, 2);
+  } else {
+    output = findings.map((finding) => (
+      `[${finding.extra?.severity ?? 'unknown'}] ${finding.check_id ?? ''}\n` +
+      `File: ${finding.path ?? ''}\n` +
+      `Lines: ${finding.start?.line ?? ''}-${finding.end?.line ?? ''}\n` +
+      `Message: ${finding.extra?.message ?? ''}\n` +
+      '-------------------'
+    )).join('\n');
+  }
+  await safeWriteFile(outputFile, output);
+  return textResult(`Results successfully exported to ${outputFile}`);
+}
+
+function toSarif(findings: SemgrepFinding[]): Record<string, unknown> {
+  return {
+    $schema: 'https://raw.githubusercontent.com/oasis-tcs/sarif-spec/master/Schemata/sarif-schema-2.1.0.json',
+    version: '2.1.0',
+    runs: [{
+      tool: {
+        driver: {
+          name: 'semgrep',
+          rules: findings.map((finding) => ({
+            id: finding.check_id ?? 'unknown',
+            name: finding.check_id ?? 'unknown',
+            shortDescription: { text: finding.extra?.message ?? '' },
+            defaultConfiguration: {
+              level: finding.extra?.severity === 'ERROR' ? 'error' : 'warning',
+            },
+          })),
+        },
+      },
+      results: findings.map((finding) => ({
+        ruleId: finding.check_id ?? 'unknown',
+        message: { text: finding.extra?.message ?? '' },
+        locations: [{
+          physicalLocation: {
+            artifactLocation: { uri: finding.path ?? '' },
+            region: {
+              startLine: finding.start?.line,
+              startColumn: finding.start?.col,
+              endLine: finding.end?.line,
+              endColumn: finding.end?.col,
+            },
+          },
+        }],
+      })),
+    }],
+  };
+}
+
+async function handleCompareResults(rawArgs: unknown): Promise<ToolResult> {
+  const args = asRecord(rawArgs ?? {}, 'arguments');
+  const oldFile = validateAbsolutePath(requiredString(args, 'old_results', LIMITS.maxPathLength), 'old_results');
+  const newFile = validateAbsolutePath(requiredString(args, 'new_results', LIMITS.maxPathLength), 'new_results');
+  const [oldContent, newContent] = await Promise.all([
+    safeReadFile(oldFile, LIMITS.maxReadBytes),
+    safeReadFile(newFile, LIMITS.maxReadBytes),
+  ]);
+  const oldFindings = getSemgrepFindings(parseSemgrepResults(oldContent)).slice(0, LIMITS.maxFindings);
+  const newFindings = getSemgrepFindings(parseSemgrepResults(newContent)).slice(0, LIMITS.maxFindings);
+  const oldKeys = new Set(oldFindings.map(findingKey));
+  const newKeys = new Set(newFindings.map(findingKey));
+  const added = newFindings.filter((finding) => !oldKeys.has(findingKey(finding)));
+  const removed = oldFindings.filter((finding) => !newKeys.has(findingKey(finding)));
+  const unchanged = newFindings.filter((finding) => oldKeys.has(findingKey(finding)));
+  const cap = LIMITS.maxReturnedFindings;
+  return textResult(JSON.stringify({
+    summary: {
+      old_findings: oldFindings.length,
+      new_findings: newFindings.length,
+      added: added.length,
+      removed: removed.length,
+      unchanged: unchanged.length,
+    },
+    truncated: added.length > cap || removed.length > cap || unchanged.length > cap,
+    details: {
+      added: added.slice(0, cap),
+      removed: removed.slice(0, cap),
+      unchanged: unchanged.slice(0, cap),
+    },
+  }, null, 2));
+}
+
+async function handleIngest(rawArgs: unknown): Promise<ToolResult> {
+  const args = asRecord(rawArgs ?? {}, 'arguments');
+  const file = optionalString(args, 'results_file', LIMITS.maxPathLength);
+  const document = optionalString(args, 'document', LIMITS.maxInlineDocumentChars);
+  if ((file && document) || (!file && !document)) {
+    throw new McpError(ErrorCode.InvalidParams, 'provide exactly one of results_file or document');
+  }
+  const text = file
+    ? await safeReadFile(validateAbsolutePath(file, 'results_file'), LIMITS.maxReadBytes)
+    : document ?? '';
+  try {
+    return textResult(JSON.stringify(ingestDocument(text), null, 2));
+  } catch (error) {
+    if (error instanceof IngestError) {
+      throw new McpError(ErrorCode.InvalidParams, error.message);
+    }
+    throw error;
+  }
+}
+
+async function handleEnrich(rawArgs: unknown): Promise<ToolResult> {
+  const args = asRecord(rawArgs ?? {}, 'arguments');
+  const root = validateAbsolutePath(requiredString(args, 'root', LIMITS.maxPathLength), 'root');
+  const findingsFile = optionalString(args, 'findings_file', LIMITS.maxPathLength);
+  const inline = args.findings;
+  if ((findingsFile && inline !== undefined) || (!findingsFile && inline === undefined)) {
+    throw new McpError(ErrorCode.InvalidParams, 'provide exactly one of findings or findings_file');
+  }
+  const depth = parseDepth(args.depth);
+  const findings = findingsFile
+    ? await findingsFromFile(findingsFile)
+    : inlineFindings(inline);
+  const unique: string[] = [];
+  const seen = new Set<string>();
+  for (const finding of findings) {
+    const absolute = pathInsideRoot(root, finding.path);
+    if (seen.has(absolute)) {
+      continue;
+    }
+    seen.add(absolute);
+    unique.push(absolute);
+    if (unique.length > LIMITS.maxImpactFiles) {
+      throw new McpError(ErrorCode.InvalidParams, `at most ${LIMITS.maxImpactFiles} distinct files can be enriched`);
+    }
+  }
+
+  let unavailableReason: string | null = null;
+  const enriched = [];
+  for (const absolute of unique) {
+    const relative = relativeImpactTarget(root, absolute);
+    if (unavailableReason) {
+      enriched.push({
+        path: relative,
+        blastRadius: {
+          available: false,
+          source: 'none',
+          target: relative,
+          directDependents: [],
+          transitiveDependentCount: null,
+          summary: null,
+          reason: unavailableReason,
+        },
+      });
+      continue;
+    }
+    const blastRadius = await queryBlastRadius({ target: relative, root, depth });
+    if (!blastRadius.available && blastRadius.reason === 'loctree CLI not found') {
+      unavailableReason = blastRadius.reason;
+    }
+    enriched.push({ path: relative, blastRadius });
+  }
+  return textResult(JSON.stringify({
+    root,
+    loctree: 'source-available',
+    license: 'BUSL-1.1',
+    findings: enriched,
+  }, null, 2));
+}
+
+function parseDepth(value: unknown): number | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (typeof value !== 'number' || !Number.isInteger(value)) {
+    throw new McpError(ErrorCode.InvalidParams, 'depth must be an integer from 1 to 5');
+  }
+  if (value < 1 || value > LIMITS.maxImpactDepth) {
+    throw new McpError(ErrorCode.InvalidParams, 'depth must be an integer from 1 to 5');
+  }
+  return value;
+}
+
+async function findingsFromFile(file: string): Promise<Array<{ path: string }>> {
+  const text = await safeReadFile(validateAbsolutePath(file, 'findings_file'), LIMITS.maxReadBytes);
+  try {
+    const ingested = ingestDocument(text);
+    return ingested.findings.map((finding: CodeFinding) => ({ path: finding.path }));
+  } catch (error) {
+    if (error instanceof IngestError) {
+      throw new McpError(ErrorCode.InvalidParams, error.message);
+    }
+    throw error;
+  }
+}
+
+function inlineFindings(value: unknown): Array<{ path: string }> {
+  if (!Array.isArray(value) || value.length === 0 || value.length > LIMITS.maxReturnedFindings) {
+    throw new McpError(ErrorCode.InvalidParams, `findings must be an array of 1 to ${LIMITS.maxReturnedFindings} objects`);
+  }
+  return value.map((entry) => {
+    const record = asRecord(entry, 'finding');
+    return { path: requiredString(record, 'path', LIMITS.maxPathLength) };
+  });
+}
+
+export function toolNames(): string[] {
+  return toolDefinitions.map((tool) => tool.name);
+}
