@@ -7,8 +7,8 @@ Do not dispatch the workflow until the npm trusted publisher and the GitHub envi
 ## What the workflow does
 
 1. **verify** checks the tag is `vX.Y.Z`, `package.json` `version` is `X.Y.Z`, and `CHANGELOG.md` contains `## [X.Y.Z]`.
-2. **gate** runs lint, typecheck, coverage, and `npm audit --audit-level=high` on that tag.
-3. **pack** rebuilds and runs `npm pack --ignore-scripts`, then checks the tarball contains `build/index.js` and `build/security/regex-worker.cjs` and does not contain `node_modules`, `.env`, `test-token`, or `smithery`.
+2. **gate** runs lint, typecheck, coverage, and `npm audit --audit-level=high` on that tag. It does not save an npm cache. `workflow_dispatch` chooses the tag, and `setup-node` would key that cache on the lockfile hash, so a dispatched tag could overwrite the cache restored on the default branch.
+3. **pack** rebuilds and runs `npm pack --ignore-scripts`, then checks the tarball contains `build/index.js` and `build/security/regex-worker.cjs` and does not contain `node_modules`, `.env`, `test-token`, or `smithery`. It also does not save an npm cache.
 4. **publish** uses the `npm-publish` environment, `id-token: write`, npm `11.17.0`, and `npm publish ./npm-package/*.tgz --provenance --access public --ignore-scripts`. If that version is already on the registry, the job exits without publishing again.
 5. **github-release** runs only after publish and creates or updates the GitHub release notes from the matching changelog section. This job is the only one with `contents: write`.
 

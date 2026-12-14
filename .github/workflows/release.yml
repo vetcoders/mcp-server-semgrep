@@ -75,10 +75,12 @@ jobs:
           persist-credentials: false
           ref: ${{ needs.verify.outputs.release_sha }}
 
+      # No npm cache. A dispatched tag is caller-selected, and setup-node
+      # keys the cache on the lockfile hash, so that tag could overwrite
+      # the cache restored on the default branch.
       - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6.2.0
         with:
           node-version: "22"
-          cache: npm
 
       - run: npm ci
       - run: npm run lint
@@ -96,10 +98,10 @@ jobs:
           persist-credentials: false
           ref: ${{ needs.verify.outputs.release_sha }}
 
+      # Same as gate: do not save an npm cache after this checkout.
       - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6.2.0
         with:
           node-version: "22"
-          cache: npm
 
       - name: Install, rebuild, and pack without lifecycle scripts
         id: pack
