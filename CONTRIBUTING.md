@@ -1,58 +1,47 @@
-# Contributing to MCP Server Semgrep
+# Contributing
 
-Thank you for considering contributing to mcp-server-semgrep! This guide will help you get started.
+## Setup
 
-## Development Setup
-
-1. Fork the repository
-2. Clone your fork: `git clone https://github.com/vetcoders/mcp-server-semgrep.git`
-3. Install dependencies: `pnpm install`
-4. Make sure you have Python and pip3 installed (required for Semgrep)
-
-## Testing Your Changes
-
-Before submitting a PR, make sure all tests pass:
+Node.js 22 or newer.
 
 ```bash
-pnpm test
+git clone https://github.com/vetcoders/mcp-server-semgrep.git
+cd mcp-server-semgrep
+npm ci
 ```
 
-You can also run the linter:
+A scanner is optional for the unit tests. `scan_directory` needs `semgrep` or `opengrep` on `PATH` only when you actually scan. This repository does not install one for you.
+
+## Checks
 
 ```bash
-pnpm run lint
+npm run lint
+npm run typecheck
+npm test
+npm run test:coverage
+npm run audit:high
 ```
 
-## Code Structure
+## Layout
 
-- `src/handlers/` - Contains the implementation for each MCP tool
-- `src/utils/` - Utility functions for common operations
-- `src/config.ts` - Configuration settings
-- `src/index.ts` - Main server entry point
+- `src/index.ts` starts the stdio server
+- `src/handlers.ts` defines the tools
+- `src/scan.ts` builds the scanner argv and runs it
+- `src/findings/` normalizes Semgrep JSON and SARIF
+- `src/loctree/client.ts` calls the Loctree CLI
+- `src/security/` holds path, exec, regex, YAML, and limit checks
+- `agent/` is an opt-in skill and hook pack
+- `tests/` is Vitest
 
-## Submitting Changes
+## Security
 
-1. Create a branch for your changes: `git checkout -b feature/your-feature-name`
-2. Make your changes
-3. Run tests: `pnpm test`
-4. Commit your changes: `git commit -m "Description of your changes"`
-5. Push to your fork: `git push origin feature/your-feature-name`
-6. Create a pull request
+- Pass child processes an argument array. Do not use `child_process.exec`, `execSync`, or `shell: true`.
+- Keep reads and writes inside `validateAbsolutePath`.
+- Do not put `SEMGREP_APP_TOKEN` on argv.
+- Do not copy Loctree source into this repository. Call `loct` or `loctree` as a separate process and describe Loctree as source-available (BUSL-1.1).
+- Do not vendor OpenGrep. It is LGPL-2.1 and stays an external binary.
+- Do not commit secrets. Do not dispatch `.github/workflows/release.yml` from a pull request. Publishing is a tag or a manual dispatch after the setup in `docs/PUBLISHING.md`.
 
-## Coding Guidelines
+## Pull requests
 
-- Follow the existing code style
-- Write tests for new functionality
-- Update documentation when necessary
-- Use meaningful commit messages
-
-## Security Considerations
-
-Since this server executes commands on the user's system, security is paramount:
-
-- Always validate user input
-- Use the validation utilities for paths
-- Avoid shell command injection by using proper parameter passing
-- Sanitize all inputs that might be used in commands
-
-Thank you for your contributions!
+Use a branch and open a pull request. The template asks you to note security impact, tests, secrets, and whether the publish workflow was left unrun.
