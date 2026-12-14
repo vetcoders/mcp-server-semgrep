@@ -8,6 +8,13 @@ function noFollowFlag(): number {
   return constants.O_NOFOLLOW;
 }
 
+function nonBlockFlag(): number {
+  if (process.platform === 'win32') {
+    return 0;
+  }
+  return constants.O_NONBLOCK;
+}
+
 function describeOpenError(error: unknown): string {
   const code = typeof error === 'object' && error !== null && 'code' in error
     ? String((error as { code?: unknown }).code)
@@ -18,13 +25,16 @@ function describeOpenError(error: unknown): string {
   if (code === 'ENOENT') {
     return 'file does not exist';
   }
+  if (code === 'ENXIO' || code === 'EAGAIN') {
+    return 'path is not a regular file';
+  }
   return 'file could not be opened';
 }
 
 export async function safeReadFile(filePath: string, maxBytes: number): Promise<string> {
   let handle: FileHandle;
   try {
-    handle = await open(filePath, constants.O_RDONLY | noFollowFlag());
+    handle = await open(filePath, constants.O_RDONLY | noFollowFlag() | nonBlockFlag());
   } catch (error) {
     throw new McpError(ErrorCode.InvalidParams, describeOpenError(error));
   }
@@ -38,9 +48,12 @@ export async function safeReadFile(filePath: string, maxBytes: number): Promise<
     }
     const buffer = Buffer.alloc(stat.size);
     if (stat.size > 0) {
-      await handle.read(buffer, 0, stat.size, 0);
+      const { bytesRead } = await handle.read(buffer, 0, stat.size, 0);
+      if (bytesRead !== stat.size) {
+        throw new McpError(ErrorCode.InvalidParams, 'file could not be read completely');
+      }
     }
-    return buffer.toString('utf8');
+    return buffer.subarray(0, stat.size).toString('utf8');
   } finally {
     await handle.close();
   }

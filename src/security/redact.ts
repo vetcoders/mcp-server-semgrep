@@ -1,5 +1,7 @@
-const OAUTH_FLAG = /--oauth-token(?:=|\s+)\S+/gi;
-const TOKEN_ASSIGNMENT = /SEMGREP_APP_TOKEN\s*[=:]\s*\S+/gi;
+// Stop before quotes and JSON delimiters so redaction cannot slice a document in half.
+const SECRET_VALUE = String.raw`[^\s"'\\,}\]]+`;
+const OAUTH_FLAG = new RegExp(`--oauth-token(?:=|\\s+)${SECRET_VALUE}`, 'gi');
+const TOKEN_ASSIGNMENT = new RegExp(`SEMGREP_APP_TOKEN\\s*[=:]\\s*${SECRET_VALUE}`, 'gi');
 
 export function redactSecrets(text: string, env: NodeJS.ProcessEnv = process.env): string {
   let out = text;

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { execFileSync } from 'node:child_process';
-import { lstatSync, realpathSync, statSync } from 'node:fs';
+import { accessSync, constants, lstatSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
 
 const NAMES = ['semgrep', 'opengrep'];
@@ -27,6 +27,9 @@ function accept(candidate) {
     if (!statSync(real).isFile()) {
       return null;
     }
+    if (process.platform !== 'win32') {
+      accessSync(real, constants.X_OK);
+    }
     return real;
   } catch {
     return null;
@@ -40,7 +43,8 @@ function findScanner() {
       if (!directory) {
         continue;
       }
-      const resolved = accept(path.join(directory, name));
+      const candidates = process.platform === 'win32' ? [name, `${name}.exe`] : [name];
+      const resolved = candidates.map((candidate) => accept(path.join(directory, candidate))).find(Boolean);
       if (resolved) {
         return resolved;
       }
@@ -55,6 +59,7 @@ function versionOf(scannerPath) {
       encoding: 'utf8',
       shell: false,
       timeout: 10000,
+      killSignal: 'SIGKILL',
       windowsHide: true,
     }).trim();
   } catch {

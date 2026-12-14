@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { lstatSync, realpathSync, statSync } from 'node:fs';
+import { accessSync, constants, lstatSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { redactSecrets } from './redact.js';
@@ -40,7 +40,7 @@ export function resolveAllowlistedBinary(
 ): string | null {
   const allowed = new Set(names);
   if (typeof override === 'string' && override.length > 0) {
-    const resolved = acceptBinary(override, allowed);
+    const resolved = acceptBinary(override, allowed, platform);
     if (resolved) {
       return resolved;
     }
@@ -53,7 +53,7 @@ export function resolveAllowlistedBinary(
       }
       const candidates = platform === 'win32' ? [name, `${name}.exe`] : [name];
       for (const candidate of candidates) {
-        const resolved = acceptBinary(path.join(directory, candidate), allowed);
+        const resolved = acceptBinary(path.join(directory, candidate), allowed, platform);
         if (resolved) {
           return resolved;
         }
@@ -63,7 +63,7 @@ export function resolveAllowlistedBinary(
   return null;
 }
 
-function acceptBinary(candidate: string, allowed: ReadonlySet<string>): string | null {
+function acceptBinary(candidate: string, allowed: ReadonlySet<string>, platform: NodeJS.Platform): string | null {
   if (!path.isAbsolute(candidate)) {
     return null;
   }
@@ -84,6 +84,9 @@ function acceptBinary(candidate: string, allowed: ReadonlySet<string>): string |
     const real = realpathSync(candidate);
     if (!statSync(real).isFile()) {
       return null;
+    }
+    if (platform !== 'win32') {
+      accessSync(real, constants.X_OK);
     }
     return real;
   } catch {

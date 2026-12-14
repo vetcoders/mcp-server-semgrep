@@ -38,10 +38,14 @@ function resolvePathForValidation(candidatePath: string): string {
 
 export function isPathWithinRoot(rootPath: string, candidatePath: string): boolean {
   const relativePath = path.relative(rootPath, candidatePath);
-  return relativePath === '' || (
-    !relativePath.startsWith('..') &&
-    !path.isAbsolute(relativePath)
-  );
+  if (relativePath === '') {
+    return true;
+  }
+  if (path.isAbsolute(relativePath)) {
+    return false;
+  }
+  // `..cache` is a child name. `..` and `../x` leave the root.
+  return relativePath !== '..' && !relativePath.startsWith(`..${path.sep}`);
 }
 
 export function formatAllowedRoots(allowedRoots: string[]): string {

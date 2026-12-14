@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
@@ -37,6 +38,23 @@ describe('safe file IO', () => {
       await expect(safeReadFile(link, 1024)).rejects.toThrow(McpError);
       await expect(safeReadFile(huge, 16)).rejects.toThrow(/exceeds 16 bytes/);
       await expect(safeReadFile(target, LIMITS.maxReadBytes)).resolves.toBe('ok');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects a FIFO without waiting for a writer', async () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'semgrep-fifo-'));
+    const fifo = path.join(root, 'pipe');
+    execFileSync('mkfifo', [fifo]);
+    try {
+      const read = safeReadFile(fifo, 1024);
+      const result = await Promise.race([
+        read.then(() => 'opened').catch((error: unknown) => error),
+        new Promise((resolve) => setTimeout(() => resolve('blocked'), 500)),
+      ]);
+      expect(result).not.toBe('blocked');
+      expect(result).toBeInstanceOf(Error);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

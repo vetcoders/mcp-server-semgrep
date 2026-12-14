@@ -67,6 +67,11 @@ describe('validateAbsolutePath', () => {
     expect(() => validateAbsolutePath(evil, 'p')).toThrow(McpError);
   });
 
+  it('accepts a child whose name starts with two dots', () => {
+    const safe = path.join(BASE_ALLOWED_PATH, '..cache', 'x.ts');
+    expect(validateAbsolutePath(safe, 'p')).toBe(path.normalize(safe));
+  });
+
   it('uses configured workspace roots instead of the package directory', () => {
     const workspaceRoot = mkdtempSync(path.join(tmpdir(), 'semgrep-root-'));
     mkdirSync(path.join(workspaceRoot, 'src'), { recursive: true });
