@@ -20,6 +20,10 @@ on:
 permissions:
   contents: read
 
+# workflow_dispatch selects the tag, and that event may write the default-branch
+# cache. Deny the cache token so the tag's install scripts cannot poison it.
+cache-mode: none
+
 concurrency:
   group: npm-trusted-publish
   cancel-in-progress: false
@@ -31,7 +35,7 @@ jobs:
     outputs:
       version: ${{ steps.meta.outputs.version }}
       release_tag: ${{ steps.meta.outputs.release_tag }}
-      release_sha: ${{ steps.meta.outputs.release_sha }}
+      verified_revision: ${{ steps.meta.outputs.verified_revision }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -62,7 +66,7 @@ jobs:
           fi
           echo "version=${version}" >> "${GITHUB_OUTPUT}"
           echo "release_tag=${tag}" >> "${GITHUB_OUTPUT}"
-          echo "release_sha=${sha}" >> "${GITHUB_OUTPUT}"
+          echo "verified_revision=${sha}" >> "${GITHUB_OUTPUT}"
 
   gate:
     name: Lint, typecheck, coverage, audit
@@ -73,11 +77,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ needs.verify.outputs.release_sha }}
+          ref: ${{ needs.verify.outputs.verified_revision }}
 
-      # No npm cache. A dispatched tag is caller-selected, and setup-node
-      # keys the cache on the lockfile hash, so that tag could overwrite
-      # the cache restored on the default branch.
       - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6.2.0
         with:
           node-version: "22"
@@ -96,9 +97,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ needs.verify.outputs.release_sha }}
+          ref: ${{ needs.verify.outputs.verified_revision }}
 
-      # Same as gate: do not save an npm cache after this checkout.
       - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6.2.0
         with:
           node-version: "22"
@@ -174,7 +174,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ needs.verify.outputs.release_sha }}
+          ref: ${{ needs.verify.outputs.verified_revision }}
 
       - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6.2.0
         with:
