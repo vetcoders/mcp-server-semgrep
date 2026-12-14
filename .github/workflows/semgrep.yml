@@ -55,8 +55,7 @@ jobs:
             --sarif \
             --output semgrep.sarif \
             --metrics=off \
-            --error \
-            --quiet
+            --error
 
       - name: Upload SARIF to GitHub
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository

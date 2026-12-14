@@ -1,5 +1,12 @@
 name: CodeQL
 
+# This repository already has GitHub CodeQL default setup. GitHub rejects a
+# second CodeQL SARIF upload from an advanced workflow while that setup is on
+# ("CodeQL analyses from advanced configurations cannot be processed when the
+# default setup is enabled"). This job still runs the pinned analysis.
+# upload: false keeps the job from colliding. Default setup publishes the
+# security-tab results. See docs/CI.md before turning upload back on.
+
 on:
   pull_request: {}
   push:
@@ -29,3 +36,5 @@ jobs:
           languages: javascript-typescript
 
       - uses: github/codeql-action/analyze@603b797f8b14b413fe025cd935a91c16c4782713 # v3.33.0
+        with:
+          upload: false

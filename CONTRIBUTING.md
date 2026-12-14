@@ -42,6 +42,8 @@ npm run audit:high
 - Do not vendor OpenGrep. It is LGPL-2.1 and stays an external binary.
 - Do not commit secrets. Do not dispatch `.github/workflows/release.yml` from a pull request. Publishing is a tag or a manual dispatch after the setup in `docs/PUBLISHING.md`.
 
+CI owner settings, including why gitleaks uses the CLI and why the CodeQL workflow does not upload, are in [docs/CI.md](docs/CI.md).
+
 ## Pull requests
 
 Use a branch and open a pull request. The template asks you to note security impact, tests, secrets, and whether the publish workflow was left unrun.

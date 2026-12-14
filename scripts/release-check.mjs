@@ -18,8 +18,9 @@ if (packageJson.version !== version) {
 }
 
 const changelog = readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8');
-const heading = new RegExp(`^## \\[${version.replaceAll('.', '\\.')}\\](?:\\s|$)`, 'm');
-if (!heading.test(changelog)) {
+const heading = `## [${version}]`;
+const documented = changelog.split(/\r?\n/).some((line) => line === heading || line.startsWith(`${heading} `));
+if (!documented) {
   console.error(`CHANGELOG.md has no ## [${version}] section`);
   process.exit(1);
 }
