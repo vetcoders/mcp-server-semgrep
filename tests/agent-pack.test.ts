@@ -4,6 +4,7 @@ import path from 'path';
 import { spawn } from 'child_process';
 import {
   collectInputs,
+  formatHookDelivery,
   isInsideCwd,
   resolveScanTarget,
   scanChangedFiles,
@@ -17,6 +18,23 @@ describe('post-edit-scan helpers', () => {
     const outside = path.resolve(cwd, '..', '..', '..', 'etc', 'passwd');
     expect(isInsideCwd(outside, cwd)).toBe(false);
     expect(isInsideCwd(path.join(cwd, 'rules.yml'), cwd)).toBe(true);
+    expect(isInsideCwd(path.join(cwd, '..cache', 'x.ts'), cwd)).toBe(true);
+  });
+
+  it('delivers Claude Code findings as hook JSON and strict findings on stderr', () => {
+    const plain = formatHookDelivery('ERROR rule a.ts:1 bad', 0, undefined);
+    expect(plain.stdout).toContain('ERROR rule');
+    expect(plain.stderr).toBe('');
+    const claude = formatHookDelivery('ERROR rule a.ts:1 bad', 0, 'PostToolUse');
+    const parsed = JSON.parse(claude.stdout) as {
+      hookSpecificOutput: { hookEventName: string; additionalContext: string };
+    };
+    expect(parsed.hookSpecificOutput.hookEventName).toBe('PostToolUse');
+    expect(parsed.hookSpecificOutput.additionalContext).toContain('ERROR rule');
+    const strict = formatHookDelivery('ERROR rule a.ts:1 bad', 2, 'PostToolUse');
+    expect(strict.stdout).toBe('');
+    expect(strict.stderr).toContain('ERROR rule');
+    expect(strict.exitCode).toBe(2);
   });
 
   it('collectInputs reads argv and hook JSON shapes', () => {
@@ -104,8 +122,11 @@ exit 0
   });
 
   it('spawns hook with fake engine and prints check_id', async () => {
-    const env: NodeJS.ProcessEnv = { ...process.env, PATH: `${fakeBinDir}${path.delimiter}${process.env.PATH ?? ''}` };
-    delete env.MCP_SAST_BIN;
+    const env: NodeJS.ProcessEnv = {
+      ...process.env,
+      PATH: `${fakeBinDir}${path.delimiter}${process.env.PATH ?? ''}`,
+      MCP_SAST_BIN: fakeSemgrep,
+    };
     const proc = spawn(process.execPath, [hookPath, 'README.md'], {
       cwd: process.cwd(),
       env,

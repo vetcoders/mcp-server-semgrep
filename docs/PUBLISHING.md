@@ -25,8 +25,11 @@ On the existing package `mcp-server-semgrep`, add one GitHub Actions trusted pub
 | Repository | `mcp-server-semgrep` |
 | Workflow filename | `release.yml` |
 | Environment name | `npm-publish` |
+| Allowed actions | `npm publish` |
 
 npm checks the workflow filename of the job that calls `npm publish`. This repo uses one file, `release.yml`, so that is the only filename to register. The environment name is required because the publish job sets `environment: npm-publish`, and npm includes that claim in the OIDC token.
+
+If the form has **Allowed actions**, allow `npm publish`. A new trusted publisher can default to `npm stage publish` only. This workflow calls `npm publish` directly and does not use a staged publish.
 
 Do not create a granular access token or an automation token for this workflow.
 
@@ -47,7 +50,7 @@ The publish job waits on that environment. The verify, gate, and pack jobs do no
 The published version stays at `1.0.1` in this branch. `1.0.1` is already on npm, so a `v1.0.1` tag would pass the checks and then skip `npm publish`. The unreleased work raises `engines.node` to `>=22` and stops installing Semgrep with pip. Those are breaking changes. The owner chooses the next version (`2.0.0` matches that break; `1.1.0` does not). Before tagging:
 
 1. Set `package.json` `version` and `SERVER_VERSION` in `src/handlers.ts` to the same value.
-2. Add `## [X.Y.Z]` to `CHANGELOG.md` (the `## [Unreleased]` section is not a release).
-3. Push the tag `vX.Y.Z` from the commit that contains those changes, or run the workflow manually with that tag.
+2. Move the notes that belong in the release out of `## [Unreleased]` and into a new `## [X.Y.Z]` section. Adding the version heading above Unreleased is not enough: the release notes job copies only the version section, and Unreleased is not a release.
+3. Push the tag `vX.Y.Z` from the commit that contains those changes, or run the workflow manually with that tag. The manual ref is `refs/tags/<tag>`, and later jobs check out that tag's commit, not a branch of the same name.
 
 This document does not tag, release, or publish.

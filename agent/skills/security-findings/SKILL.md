@@ -14,7 +14,7 @@ Prefer these tools (names may appear with your server prefix):
 1. **scan_directory** — scan paths inside the allowed workspace roots.
 2. **ingest_sarif** — load SARIF from a prior scan or another tool.
 3. **enrich_findings** — attach context such as blast radius when Loctree data is available.
-4. **compare_results** — diff two result sets (for example before vs after a fix).
+4. **compare_results** — diff two Semgrep JSON files (each has a top-level `results` array). It rejects SARIF and any file marked `truncated: true`. For SARIF, call **ingest_sarif** on each file first; this tool does not compare SARIF runs.
 
 Keep every scan path **inside the workspace** the server allows. Do not point tools at system directories or paths outside the project.
 
@@ -36,5 +36,5 @@ When you need to know what else a change might break:
 ## Agent behavior
 
 - Treat ERROR-level hook or Semgrep findings as high priority; WARNING/INFO as judgment calls.
-- After fixing, re-scan or use **compare_results** to confirm the finding cleared.
+- After fixing, re-scan or use **compare_results** to confirm the finding cleared. A finding that only moved lines is both removed and added. Check added findings for the same rule and path before treating a removal as a fix.
 - Never exfiltrate `SEMGREP_APP_TOKEN` or other secrets in logs or prompts.

@@ -32,7 +32,7 @@ export function isInsideCwd(absPath, cwd = process.cwd()) {
   if (rel === '') {
     return true;
   }
-  if (rel.startsWith('..') || path.isAbsolute(rel)) {
+  if (rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
     return false;
   }
   return true;
@@ -362,8 +362,13 @@ export async function scanChangedFiles(options = {}) {
           appendLine('(additional findings omitted; limit 50)', lines, lineState);
           break;
         }
-        const row = `${f.severity} ${f.check_id} ${f.path}:${f.line} ${f.message}`.trim();
+        let row = `${f.severity} ${f.check_id} ${f.path}:${f.line} ${f.message}`.trim();
+        if (row.length > 4000) {
+          row = `${row.slice(0, 4000)}…`;
+        }
         if (!appendLine(row, lines, lineState)) {
+          appendLine('(additional findings omitted; output limit)', lines, lineState);
+          findingCount += 1;
           break;
         }
         findingCount += 1;
@@ -405,12 +410,44 @@ export async function scanChangedFiles(options = {}) {
 }
 
 /**
+ * Claude Code reads PostToolUse stdout only as hookSpecificOutput JSON.
+ * Exit 2 delivers stderr, not stdout. A direct CLI run stays plain text.
  * @param {string} output
+ * @param {number} exitCode
+ * @param {string | undefined} hookEventName
+ * @returns {{ stdout: string; stderr: string; exitCode: number }}
  */
-function writeStdout(output) {
-  if (output) {
-    process.stdout.write(redactSecrets(output) + (output.endsWith('\n') ? '' : '\n'));
+export function formatHookDelivery(output, exitCode, hookEventName) {
+  const text = redactSecrets(output);
+  const body = text.length === 0 || text.endsWith('\n') ? text : `${text}\n`;
+  if (exitCode === 2) {
+    return { stdout: '', stderr: body, exitCode };
   }
+  if (hookEventName === 'PostToolUse') {
+    return {
+      stdout: `${JSON.stringify({
+        hookSpecificOutput: {
+          hookEventName: 'PostToolUse',
+          additionalContext: body,
+        },
+      })}\n`,
+      stderr: '',
+      exitCode,
+    };
+  }
+  return { stdout: body, stderr: '', exitCode };
+}
+
+/**
+ * @param {unknown} stdinData
+ * @returns {string | undefined}
+ */
+function hookEventNameOf(stdinData) {
+  if (!stdinData || typeof stdinData !== 'object' || Array.isArray(stdinData)) {
+    return undefined;
+  }
+  const name = /** @type {Record<string, unknown>} */ (stdinData).hook_event_name;
+  return typeof name === 'string' ? name : undefined;
 }
 
 async function readStdinJson() {
@@ -437,8 +474,14 @@ async function main() {
   }
   const inputs = collectInputs({ argv: process.argv, stdinData });
   const { exitCode, output } = await scanChangedFiles({ inputs });
-  writeStdout(output);
-  process.exit(exitCode);
+  const delivery = formatHookDelivery(output, exitCode, hookEventNameOf(stdinData));
+  if (delivery.stdout) {
+    process.stdout.write(delivery.stdout);
+  }
+  if (delivery.stderr) {
+    process.stderr.write(delivery.stderr);
+  }
+  process.exitCode = delivery.exitCode;
 }
 
 const entry = process.argv[1];
@@ -451,6 +494,6 @@ if (isMain) {
   main().catch((err) => {
     const msg = err instanceof Error ? err.message : String(err);
     process.stderr.write(redactSecrets(msg) + '\n');
-    process.exit(1);
+    process.exitCode = 1;
   });
 }

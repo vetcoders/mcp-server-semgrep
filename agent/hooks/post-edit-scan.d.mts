@@ -1,5 +1,11 @@
 export function isInsideCwd(absPath: string, cwd?: string): boolean;
 
+export function formatHookDelivery(
+  output: string,
+  exitCode: number,
+  hookEventName?: string,
+): { stdout: string; stderr: string; exitCode: number };
+
 export function collectInputs(input?: {
   argv?: string[];
   stdinData?: unknown;
