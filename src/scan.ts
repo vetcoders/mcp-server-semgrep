@@ -15,6 +15,39 @@ export function selectEngine(requested: string | undefined, env: NodeJS.ProcessE
   return raw as ScannerEngine;
 }
 
+export function boundScanJson(stdout: string, maxChars: number): string | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(stdout);
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return null;
+  }
+  const record = parsed as Record<string, unknown>;
+  if (!Array.isArray(record.results)) {
+    return null;
+  }
+  const results = record.results;
+  let kept = results.length;
+  while (kept >= 0) {
+    const text = JSON.stringify({
+      ...record,
+      results: results.slice(0, kept),
+      truncated: kept < results.length,
+    });
+    if (text.length <= maxChars) {
+      return text;
+    }
+    if (kept === 0) {
+      return null;
+    }
+    kept = Math.floor(kept / 2);
+  }
+  return null;
+}
+
 export function buildScanArgs(config: string, scanPath: string): string[] {
   if (config.startsWith('-') || scanPath.startsWith('-')) {
     throw new McpError(ErrorCode.InvalidParams, 'refusing a flag-like scanner argument');
@@ -48,7 +81,14 @@ export async function executeScan(input: {
     });
     const stdout = redactSecrets(output.stdout, env);
     if ((output.code === 0 || output.code === 1) && stdout.trim().startsWith('{')) {
-      return { ok: true, text: capText(stdout) };
+      if (stdout.length <= LIMITS.maxResponseChars) {
+        return { ok: true, text: stdout };
+      }
+      const bounded = boundScanJson(stdout, LIMITS.maxResponseChars);
+      if (!bounded) {
+        return { ok: false, text: 'Error scanning: scanner JSON exceeded the response limit' };
+      }
+      return { ok: true, text: bounded };
     }
     const detail = redactSecrets(output.stderr || stdout || `scanner exited ${output.code}`, env);
     return { ok: false, text: capText(`Error scanning: ${detail.slice(0, 2000)}`) };

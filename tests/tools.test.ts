@@ -170,12 +170,26 @@ describe('dispatchTool', () => {
     try {
       const enriched = JSON.parse(textOf(await dispatchTool('enrich_findings', {
         root,
-        findings: [{ path: 'src/a.ts' }],
+        findings: [{ path: 'src/a.ts', ruleId: 'demo.rule' }],
         depth: 2,
       })));
       expect(enriched.loctree).toBe('source-available');
       expect(enriched.license).toBe('BUSL-1.1');
       expect(enriched.findings[0].blastRadius.available).toBe(false);
+      expect(enriched.findings[0].ruleId).toBe('demo.rule');
+      const envelope = path.join(root, 'normalized.json');
+      writeFileSync(envelope, JSON.stringify({
+        format: 'sarif',
+        findings: [
+          { path: 'src/a.ts', ruleId: 'one' },
+          { path: 'src/a.ts', ruleId: 'two' },
+        ],
+      }));
+      const fromFile = JSON.parse(textOf(await dispatchTool('enrich_findings', {
+        root,
+        findings_file: envelope,
+      })));
+      expect(fromFile.findings.map((finding: { ruleId: string }) => finding.ruleId)).toEqual(['one', 'two']);
       const listed = textOf(await dispatchTool('list_rules', { language: 'python' }));
       expect(listed).toContain('python');
       await expect(dispatchTool('list_rules', { language: 'python;id' })).rejects.toThrow(McpError);

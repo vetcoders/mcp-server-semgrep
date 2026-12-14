@@ -122,20 +122,32 @@ function appendLine(line, lines, state) {
 /**
  * @param {string} basename
  */
+function isBlockedShim(candidate) {
+  const lower = candidate.toLowerCase();
+  return lower.endsWith('.cmd') || lower.endsWith('.bat') || lower.endsWith('.com');
+}
+
+function engineStem(basename) {
+  const lower = basename.toLowerCase();
+  return lower.endsWith('.exe') ? lower.slice(0, -4) : lower;
+}
+
 function findExecutableOnPath(basename) {
   const pathEnv = process.env.PATH ?? '';
   const dirs = pathEnv.split(path.delimiter).filter(Boolean);
+  const names = process.platform === 'win32' ? [basename, `${basename}.exe`] : [basename];
   for (const dir of dirs) {
-    const candidate = path.join(dir, basename);
-    const lower = candidate.toLowerCase();
-    if (lower.endsWith('.cmd') || lower.endsWith('.bat') || lower.endsWith('.com')) {
-      continue;
-    }
-    try {
-      accessSync(candidate, constants.X_OK);
-      return candidate;
-    } catch {
-      // continue
+    for (const name of names) {
+      const candidate = path.join(dir, name);
+      if (isBlockedShim(candidate)) {
+        continue;
+      }
+      try {
+        accessSync(candidate, constants.X_OK);
+        return candidate;
+      } catch {
+        // continue
+      }
     }
   }
   return null;
@@ -144,11 +156,11 @@ function findExecutableOnPath(basename) {
 function resolveEngine() {
   const override = process.env.MCP_SAST_BIN;
   if (override) {
-    if (!path.isAbsolute(override)) {
+    if (!path.isAbsolute(override) || isBlockedShim(override)) {
       return null;
     }
-    const base = path.basename(override);
-    if (base !== 'opengrep' && base !== 'semgrep') {
+    const stem = engineStem(path.basename(override));
+    if (stem !== 'opengrep' && stem !== 'semgrep') {
       return null;
     }
     try {

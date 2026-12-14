@@ -144,28 +144,54 @@ function nestedEngine(version: unknown): unknown {
   return (version as Record<string, unknown>).engine;
 }
 
+function driverOf(run: Record<string, unknown>): Record<string, unknown> | undefined {
+  const tool = run.tool && typeof run.tool === 'object' && !Array.isArray(run.tool)
+    ? run.tool as Record<string, unknown>
+    : undefined;
+  const driver = tool?.driver && typeof tool.driver === 'object' && !Array.isArray(tool.driver)
+    ? tool.driver as Record<string, unknown>
+    : undefined;
+  return driver;
+}
+
+function defaultRuleLevel(driver: Record<string, unknown> | undefined, ruleId: string): unknown {
+  if (!driver || !Array.isArray(driver.rules)) {
+    return undefined;
+  }
+  for (const rule of driver.rules) {
+    if (!rule || typeof rule !== 'object' || Array.isArray(rule)) {
+      continue;
+    }
+    const record = rule as Record<string, unknown>;
+    if (record.id !== ruleId) {
+      continue;
+    }
+    const config = record.defaultConfiguration;
+    if (!config || typeof config !== 'object' || Array.isArray(config)) {
+      return undefined;
+    }
+    return (config as Record<string, unknown>).level;
+  }
+  return undefined;
+}
+
 function ingestSarif(record: Record<string, unknown>, maxFindings: number): IngestedFindings {
   const warnings: string[] = [];
   const findings: CodeFinding[] = [];
   let truncated = false;
   const runs = record.runs as unknown[];
-  const firstRun = runs[0] && typeof runs[0] === 'object' && !Array.isArray(runs[0])
-    ? runs[0] as Record<string, unknown>
-    : undefined;
-  const tool = firstRun?.tool && typeof firstRun.tool === 'object' && !Array.isArray(firstRun.tool)
-    ? firstRun.tool as Record<string, unknown>
-    : undefined;
-  const driver = tool?.driver && typeof tool.driver === 'object' && !Array.isArray(tool.driver)
-    ? tool.driver as Record<string, unknown>
-    : undefined;
-  const engine = engineFromName(driver?.name, 'sarif');
+  const engines = new Set<FindingEngine>();
 
   for (const run of runs) {
     if (!run || typeof run !== 'object' || Array.isArray(run)) {
       warnings.push('skipped a non-object SARIF run');
       continue;
     }
-    const results = (run as Record<string, unknown>).results;
+    const runRecord = run as Record<string, unknown>;
+    const driver = driverOf(runRecord);
+    const runEngine = engineFromName(driver?.name, 'sarif');
+    engines.add(runEngine);
+    const results = runRecord.results;
     if (!Array.isArray(results)) {
       continue;
     }
@@ -179,14 +205,18 @@ function ingestSarif(record: Record<string, unknown>, maxFindings: number): Inge
         warnings.push(`stopped after ${maxFindings} findings`);
         break;
       }
-      findings.push(sarifFinding(entry as Record<string, unknown>, engine));
+      const result = entry as Record<string, unknown>;
+      const ruleId = typeof result.ruleId === 'string' ? result.ruleId : 'unknown';
+      const level = result.level ?? defaultRuleLevel(driver, ruleId) ?? 'warning';
+      findings.push(sarifFinding(result, runEngine, level));
     }
   }
 
+  const engine = engines.size === 1 ? [...engines][0] : 'sarif';
   return { format: 'sarif', engine, findings, truncated, warnings };
 }
 
-function sarifFinding(entry: Record<string, unknown>, engine: FindingEngine): CodeFinding {
+function sarifFinding(entry: Record<string, unknown>, engine: FindingEngine, level: unknown): CodeFinding {
   const ruleId = clip(typeof entry.ruleId === 'string' ? entry.ruleId : 'unknown');
   const messageRecord = entry.message && typeof entry.message === 'object' && !Array.isArray(entry.message)
     ? entry.message as Record<string, unknown>
@@ -221,7 +251,7 @@ function sarifFinding(entry: Record<string, unknown>, engine: FindingEngine): Co
   return {
     ruleId,
     message: clip(message),
-    severity: severityOf(entry.level),
+    severity: severityOf(level),
     engine,
     path: filePath,
     startLine,

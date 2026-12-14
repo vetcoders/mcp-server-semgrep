@@ -22,9 +22,28 @@ type ToolResult = {
 };
 
 function textResult(text: string, isError = false): ToolResult {
-  const safe = capText(redactSecrets(text));
+  const redacted = redactSecrets(text);
+  if (redacted.length <= LIMITS.maxResponseChars) {
+    return {
+      content: [{ type: 'text', text: redacted }],
+      ...(isError ? { isError: true } : {}),
+    };
+  }
+  const trimmed = redacted.trimStart();
+  if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+    return {
+      content: [{
+        type: 'text',
+        text: JSON.stringify({
+          error: `response exceeded ${LIMITS.maxResponseChars} characters`,
+          truncated: true,
+        }),
+      }],
+      isError: true,
+    };
+  }
   return {
-    content: [{ type: 'text', text: safe }],
+    content: [{ type: 'text', text: capText(redacted) }],
     ...(isError ? { isError: true } : {}),
   };
 }
@@ -297,9 +316,14 @@ async function filterByPattern(
   if (pattern === undefined || pattern.length === 0) {
     return findings;
   }
-  const limited = findings.slice(0, LIMITS.maxRegexSamples);
-  const matches = await matchBoundedRegex(pattern, limited.map(read), paramName);
-  return limited.filter((_, index) => matches[index] === true);
+  const samples = findings.map(read);
+  const matches: boolean[] = [];
+  for (let offset = 0; offset < samples.length; offset += LIMITS.maxRegexSamples) {
+    const batch = samples.slice(offset, offset + LIMITS.maxRegexSamples);
+    const batchMatches = await matchBoundedRegex(pattern, batch, paramName);
+    matches.push(...batchMatches);
+  }
+  return findings.filter((_, index) => matches[index] === true);
 }
 
 async function handleExportResults(rawArgs: unknown): Promise<ToolResult> {
@@ -312,7 +336,13 @@ async function handleExportResults(rawArgs: unknown): Promise<ToolResult> {
   }
   const content = await safeReadFile(resultsFile, LIMITS.maxReadBytes);
   const results = parseSemgrepResults(content);
-  const findings = getSemgrepFindings(results).slice(0, LIMITS.maxFindings);
+  const findings = getSemgrepFindings(results);
+  if (findings.length > LIMITS.maxFindings) {
+    throw new McpError(
+      ErrorCode.InvalidParams,
+      `refusing to export ${findings.length} findings; the limit is ${LIMITS.maxFindings}`,
+    );
+  }
   let output = '';
   if (format === 'json') {
     output = JSON.stringify({ ...results, results: findings }, null, 2);
@@ -329,6 +359,17 @@ async function handleExportResults(rawArgs: unknown): Promise<ToolResult> {
   }
   await safeWriteFile(outputFile, output);
   return textResult(`Results successfully exported to ${outputFile}`);
+}
+
+function sarifLevel(severity: string | undefined): 'error' | 'warning' | 'note' {
+  switch ((severity ?? '').toUpperCase()) {
+    case 'ERROR':
+      return 'error';
+    case 'INFO':
+      return 'note';
+    default:
+      return 'warning';
+  }
 }
 
 function toSarif(findings: SemgrepFinding[]): Record<string, unknown> {
@@ -351,6 +392,7 @@ function toSarif(findings: SemgrepFinding[]): Record<string, unknown> {
       },
       results: findings.map((finding) => ({
         ruleId: finding.check_id ?? 'unknown',
+        level: sarifLevel(finding.extra?.severity),
         message: { text: finding.extra?.message ?? '' },
         locations: [{
           physicalLocation: {
@@ -376,8 +418,8 @@ async function handleCompareResults(rawArgs: unknown): Promise<ToolResult> {
     safeReadFile(oldFile, LIMITS.maxReadBytes),
     safeReadFile(newFile, LIMITS.maxReadBytes),
   ]);
-  const oldFindings = getSemgrepFindings(parseSemgrepResults(oldContent)).slice(0, LIMITS.maxFindings);
-  const newFindings = getSemgrepFindings(parseSemgrepResults(newContent)).slice(0, LIMITS.maxFindings);
+  const oldFindings = getSemgrepFindings(parseSemgrepResults(oldContent));
+  const newFindings = getSemgrepFindings(parseSemgrepResults(newContent));
   const oldKeys = new Set(oldFindings.map(findingKey));
   const newKeys = new Set(newFindings.map(findingKey));
   const added = newFindings.filter((finding) => !oldKeys.has(findingKey(finding)));
@@ -433,28 +475,22 @@ async function handleEnrich(rawArgs: unknown): Promise<ToolResult> {
   const findings = findingsFile
     ? await findingsFromFile(findingsFile)
     : inlineFindings(inline);
-  const unique: string[] = [];
-  const seen = new Set<string>();
-  for (const finding of findings) {
-    const absolute = pathInsideRoot(root, finding.path);
-    if (seen.has(absolute)) {
-      continue;
-    }
-    seen.add(absolute);
-    unique.push(absolute);
-    if (unique.length > LIMITS.maxImpactFiles) {
-      throw new McpError(ErrorCode.InvalidParams, `at most ${LIMITS.maxImpactFiles} distinct files can be enriched`);
-    }
-  }
-
+  const cache = new Map<string, Awaited<ReturnType<typeof queryBlastRadius>>>();
   let unavailableReason: string | null = null;
   const enriched = [];
-  for (const absolute of unique) {
+  for (const finding of findings) {
+    const absolute = pathInsideRoot(root, finding.path);
     const relative = relativeImpactTarget(root, absolute);
-    if (unavailableReason) {
-      enriched.push({
-        path: relative,
-        blastRadius: {
+    let blastRadius = cache.get(absolute);
+    if (!blastRadius) {
+      if (cache.size >= LIMITS.maxImpactFiles) {
+        throw new McpError(
+          ErrorCode.InvalidParams,
+          `at most ${LIMITS.maxImpactFiles} distinct files can be enriched`,
+        );
+      }
+      if (unavailableReason) {
+        blastRadius = {
           available: false,
           source: 'none',
           target: relative,
@@ -462,15 +498,16 @@ async function handleEnrich(rawArgs: unknown): Promise<ToolResult> {
           transitiveDependentCount: null,
           summary: null,
           reason: unavailableReason,
-        },
-      });
-      continue;
+        };
+      } else {
+        blastRadius = await queryBlastRadius({ target: relative, root, depth });
+        if (!blastRadius.available && blastRadius.reason === 'loctree CLI not found') {
+          unavailableReason = blastRadius.reason;
+        }
+      }
+      cache.set(absolute, blastRadius);
     }
-    const blastRadius = await queryBlastRadius({ target: relative, root, depth });
-    if (!blastRadius.available && blastRadius.reason === 'loctree CLI not found') {
-      unavailableReason = blastRadius.reason;
-    }
-    enriched.push({ path: relative, blastRadius });
+    enriched.push({ ...finding, path: relative, blastRadius });
   }
   return textResult(JSON.stringify({
     root,
@@ -493,11 +530,23 @@ function parseDepth(value: unknown): number | undefined {
   return value;
 }
 
-async function findingsFromFile(file: string): Promise<Array<{ path: string }>> {
+type EnrichableFinding = Record<string, unknown> & { path: string };
+
+async function findingsFromFile(file: string): Promise<EnrichableFinding[]> {
   const text = await safeReadFile(validateAbsolutePath(file, 'findings_file'), LIMITS.maxReadBytes);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new McpError(ErrorCode.InvalidParams, 'findings file is not JSON');
+  }
+  const normalized = normalizedFindings(parsed);
+  if (normalized) {
+    return normalized;
+  }
   try {
     const ingested = ingestDocument(text);
-    return ingested.findings.map((finding: CodeFinding) => ({ path: finding.path }));
+    return ingested.findings.map((finding: CodeFinding) => ({ ...finding }));
   } catch (error) {
     if (error instanceof IngestError) {
       throw new McpError(ErrorCode.InvalidParams, error.message);
@@ -506,13 +555,31 @@ async function findingsFromFile(file: string): Promise<Array<{ path: string }>> 
   }
 }
 
-function inlineFindings(value: unknown): Array<{ path: string }> {
-  if (!Array.isArray(value) || value.length === 0 || value.length > LIMITS.maxReturnedFindings) {
+function normalizedFindings(parsed: unknown): EnrichableFinding[] | null {
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return null;
+  }
+  const findings = (parsed as Record<string, unknown>).findings;
+  if (!Array.isArray(findings)) {
+    return null;
+  }
+  return coerceFindings(findings, 'findings');
+}
+
+function inlineFindings(value: unknown): EnrichableFinding[] {
+  if (!Array.isArray(value)) {
     throw new McpError(ErrorCode.InvalidParams, `findings must be an array of 1 to ${LIMITS.maxReturnedFindings} objects`);
+  }
+  return coerceFindings(value, 'findings');
+}
+
+function coerceFindings(value: unknown[], label: string): EnrichableFinding[] {
+  if (value.length === 0 || value.length > LIMITS.maxFindings) {
+    throw new McpError(ErrorCode.InvalidParams, `${label} must contain 1 to ${LIMITS.maxFindings} objects`);
   }
   return value.map((entry) => {
     const record = asRecord(entry, 'finding');
-    return { path: requiredString(record, 'path', LIMITS.maxPathLength) };
+    return { ...record, path: requiredString(record, 'path', LIMITS.maxPathLength) };
   });
 }
 

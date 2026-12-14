@@ -293,6 +293,10 @@ async function queryViaMcp(bin: string, target: string, root: string, depth: num
     child.on('error', () => finish(null));
     child.stdout?.on('data', (chunk: Buffer | string) => {
       buffer += chunk.toString();
+      if (buffer.length > 1_048_576) {
+        finish(null);
+        return;
+      }
       let newline = buffer.indexOf('\n');
       while (newline >= 0) {
         const line = buffer.slice(0, newline).trim();

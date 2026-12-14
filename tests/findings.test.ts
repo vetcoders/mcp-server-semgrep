@@ -62,6 +62,39 @@ describe('ingestDocument', () => {
     expect(() => ingestDocument('{}', { maxBytes: 1 })).toThrow(/exceeds/);
   });
 
+  it('keeps each run engine and the rule default level', () => {
+    const ingested = ingestDocument(JSON.stringify({
+      version: '2.1.0',
+      runs: [
+        {
+          tool: {
+            driver: {
+              name: 'semgrep',
+              rules: [{ id: 'a', defaultConfiguration: { level: 'error' } }],
+            },
+          },
+          results: [{
+            ruleId: 'a',
+            message: { text: 'bad' },
+            locations: [{ physicalLocation: { artifactLocation: { uri: 'src/a.ts' }, region: { startLine: 1 } } }],
+          }],
+        },
+        {
+          tool: { driver: { name: 'opengrep' } },
+          results: [{
+            ruleId: 'b',
+            level: 'note',
+            message: { text: 'ok' },
+            locations: [{ physicalLocation: { artifactLocation: { uri: 'src/b.ts' }, region: { startLine: 2 } } }],
+          }],
+        },
+      ],
+    }));
+    expect(ingested.engine).toBe('sarif');
+    expect(ingested.findings[0]).toMatchObject({ engine: 'semgrep', severity: 'error', ruleId: 'a' });
+    expect(ingested.findings[1]).toMatchObject({ engine: 'opengrep', severity: 'note', ruleId: 'b' });
+  });
+
   it('truncates and skips non-object results', () => {
     const ingested = ingestDocument(JSON.stringify({
       results: [null, { check_id: 'one', path: 'a', extra: { severity: 'INFO' } }, { check_id: 'two', path: 'b' }],

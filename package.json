@@ -9,7 +9,7 @@
     "clean": "rm -rf build",
     "rebuild": "npm run clean && npm run build",
     "start": "node build/index.js",
-    "dev": "node --experimental-strip-types src/index.ts",
+    "dev": "npm run build && node build/index.js",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",

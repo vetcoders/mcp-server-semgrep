@@ -2,8 +2,8 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { describe, expect, it } from 'vitest';
-import { buildScanArgs, executeScan } from '../src/scan.js';
-import { runArgv } from '../src/security/exec.js';
+import { boundScanJson, buildScanArgs, executeScan } from '../src/scan.js';
+import { resolveAllowlistedBinary, runArgv } from '../src/security/exec.js';
 
 function writeEngine(name: string, body: string): { directory: string; binary: string } {
   const directory = mkdtempSync(path.join(tmpdir(), 'scanner-'));
@@ -118,6 +118,29 @@ describe('executeScan', () => {
         maxBuffer: 128,
         env: process.env,
       })).rejects.toThrow(/size limit/);
+    } finally {
+      rmSync(engine.directory, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps oversized scanner JSON parseable', () => {
+    const payload = JSON.stringify({
+      results: [{ check_id: 'a', extra: { message: 'x'.repeat(80) } }, { check_id: 'b', extra: { message: 'y'.repeat(80) } }],
+    });
+    const bounded = boundScanJson(payload, 120);
+    expect(bounded).toBeTruthy();
+    const parsed = JSON.parse(bounded ?? '{}') as { results: unknown[]; truncated: boolean };
+    expect(parsed.truncated).toBe(true);
+    expect(parsed.results.length).toBeLessThan(2);
+    expect(JSON.parse(payload).results).toHaveLength(2);
+  });
+
+  it('resolves semgrep.exe on Windows', () => {
+    const engine = writeEngine('semgrep.exe', '#!/bin/sh\nexit 0\n');
+    try {
+      const found = resolveAllowlistedBinary(['semgrep'], { PATH: engine.directory }, undefined, 'win32');
+      expect(found && path.basename(found)).toBe('semgrep.exe');
+      expect(resolveAllowlistedBinary(['semgrep'], { PATH: engine.directory }, undefined, 'linux')).toBeNull();
     } finally {
       rmSync(engine.directory, { recursive: true, force: true });
     }

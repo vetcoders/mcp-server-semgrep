@@ -36,6 +36,7 @@ export function resolveAllowlistedBinary(
   names: readonly string[],
   env: NodeJS.ProcessEnv,
   override?: string,
+  platform: NodeJS.Platform = process.platform,
 ): string | null {
   const allowed = new Set(names);
   if (typeof override === 'string' && override.length > 0) {
@@ -50,9 +51,12 @@ export function resolveAllowlistedBinary(
       if (!directory) {
         continue;
       }
-      const resolved = acceptBinary(path.join(directory, name), allowed);
-      if (resolved) {
-        return resolved;
+      const candidates = platform === 'win32' ? [name, `${name}.exe`] : [name];
+      for (const candidate of candidates) {
+        const resolved = acceptBinary(path.join(directory, candidate), allowed);
+        if (resolved) {
+          return resolved;
+        }
       }
     }
   }

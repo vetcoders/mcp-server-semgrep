@@ -58,7 +58,7 @@ jobs:
             --error
 
       - name: Upload SARIF to GitHub
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        if: hashFiles('semgrep.sarif') != '' && (success() || failure()) && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         uses: github/codeql-action/upload-sarif@603b797f8b14b413fe025cd935a91c16c4782713 # v3.33.0
         with:
           sarif_file: semgrep.sarif
