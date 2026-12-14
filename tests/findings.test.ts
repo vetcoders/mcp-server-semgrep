@@ -105,4 +105,49 @@ describe('ingestDocument', () => {
     expect(ingested.warnings.length).toBeGreaterThan(0);
     expect(ingested.findings[0]?.fingerprint).toBe('one:a:1:0');
   });
+
+  it('keeps a scanner truncated flag and resolves artifact indexes', () => {
+    const partial = ingestDocument(JSON.stringify({
+      truncated: true,
+      results: [{ check_id: 'one', path: 'a.ts', extra: { message: 'x' } }],
+    }));
+    expect(partial.truncated).toBe(true);
+    expect(partial.findings).toHaveLength(1);
+
+    const indexed = ingestDocument(JSON.stringify({
+      version: '2.1.0',
+      runs: [{
+        tool: { driver: { name: 'semgrep' } },
+        artifacts: [{ location: { uri: 'src/a.ts' } }],
+        results: [{
+          ruleId: 'r',
+          level: 'warning',
+          message: { text: 'indexed' },
+          locations: [{
+            physicalLocation: {
+              artifactLocation: { index: 0 },
+              region: { startLine: 4 },
+            },
+          }],
+        }],
+      }],
+    }));
+    expect(indexed.findings[0]?.path).toBe('src/a.ts');
+    expect(indexed.warnings).toEqual([]);
+
+    const missing = ingestDocument(JSON.stringify({
+      version: '2.1.0',
+      runs: [{
+        tool: { driver: { name: 'semgrep' } },
+        artifacts: [],
+        results: [{
+          ruleId: 'r',
+          message: { text: 'gone' },
+          locations: [{ physicalLocation: { artifactLocation: { index: 3 }, region: { startLine: 1 } } }],
+        }],
+      }],
+    }));
+    expect(missing.findings[0]?.path).toBe('');
+    expect(missing.warnings).toContain('unresolved SARIF artifact index');
+  });
 });

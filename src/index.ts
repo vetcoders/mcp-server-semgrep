@@ -43,9 +43,6 @@ class SemgrepServer {
       const message = error instanceof Error ? error.message : String(error);
       console.error('[MCP Error]', redactSecrets(message));
     };
-    process.on('SIGINT', () => {
-      void this.server.close().finally(() => process.exit(0));
-    });
   }
 
   async connect(transport: Transport): Promise<void> {
@@ -53,6 +50,9 @@ class SemgrepServer {
   }
 
   async run(): Promise<void> {
+    process.on('SIGINT', () => {
+      void this.server.close().finally(() => process.exit(0));
+    });
     const transport = new StdioServerTransport();
     await this.server.connect(transport);
     console.error(`MCP Server Semgrep running on stdio (allowed roots: ${formatAllowedRoots(getAllowedRoots())})`);

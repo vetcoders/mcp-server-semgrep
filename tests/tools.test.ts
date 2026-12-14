@@ -190,6 +190,32 @@ describe('dispatchTool', () => {
         findings_file: envelope,
       })));
       expect(fromFile.findings.map((finding: { ruleId: string }) => finding.ruleId)).toEqual(['one', 'two']);
+      const partial = path.join(root, 'partial.json');
+      writeFileSync(partial, JSON.stringify({
+        truncated: true,
+        warnings: ['stopped early'],
+        findings: [{ path: 'src/a.ts', ruleId: 'kept' }],
+      }));
+      const fromPartial = JSON.parse(textOf(await dispatchTool('enrich_findings', {
+        root,
+        findings_file: partial,
+      })));
+      expect(fromPartial.truncated).toBe(true);
+      expect(fromPartial.warnings).toEqual(['stopped early']);
+      expect(fromPartial.findings[0].ruleId).toBe('kept');
+      const sarifCompare = path.join(root, 'compare.sarif');
+      writeFileSync(sarifCompare, JSON.stringify({ version: '2.1.0', runs: [] }));
+      await expect(dispatchTool('compare_results', {
+        old_results: sarifCompare,
+        new_results: sarifCompare,
+      })).rejects.toThrow(/SARIF/);
+      const clipped = path.join(root, 'clipped.json');
+      writeFileSync(clipped, JSON.stringify({ truncated: true, results: [{ check_id: 'a', path: 'a.ts' }] }));
+      await expect(dispatchTool('export_results', {
+        results_file: clipped,
+        output_file: path.join(root, 'clipped.txt'),
+        format: 'text',
+      })).rejects.toThrow(/partial scan/);
       const listed = textOf(await dispatchTool('list_rules', { language: 'python' }));
       expect(listed).toContain('python');
       await expect(dispatchTool('list_rules', { language: 'python;id' })).rejects.toThrow(McpError);

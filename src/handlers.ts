@@ -10,7 +10,7 @@ import { pathInsideRoot, validateAbsolutePath } from './security/paths.js';
 import { redactSecrets } from './security/redact.js';
 import { matchBoundedRegex } from './security/regex.js';
 import { getSemgrepFindings, parseSemgrepResults } from './security/results.js';
-import type { SemgrepFinding } from './security/results.js';
+import type { SemgrepFinding, SemgrepResults } from './security/results.js';
 import { asRecord, optionalString, parseResultsFile, parseScanArgs, requiredString } from './security/schema.js';
 import { ALLOWED_LANGUAGE, ALLOWED_SEVERITY, buildRuleYaml } from './security/yaml.js';
 
@@ -140,7 +140,7 @@ export const toolDefinitions = [
   },
   {
     name: 'compare_results',
-    description: 'Compares two Semgrep JSON result files and reports added, removed, and unchanged findings.',
+    description: 'Compares two Semgrep JSON result files (a top-level results array, not SARIF) and reports added, removed, and unchanged findings.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -235,15 +235,48 @@ ${pro}
 Pass one of these as scan_directory.config. This list is static and is not fetched from the network.`);
 }
 
-async function readResults(filePath: string): Promise<SemgrepFinding[]> {
+interface LoadedSemgrep {
+  findings: SemgrepFinding[];
+  inputTruncated: boolean;
+  document: SemgrepResults;
+}
+
+function loadSemgrep(content: string): LoadedSemgrep {
+  const document = parseSemgrepResults(content);
+  return {
+    findings: getSemgrepFindings(document),
+    inputTruncated: document.truncated === true,
+    document,
+  };
+}
+
+async function readResults(filePath: string): Promise<LoadedSemgrep> {
   const confined = validateAbsolutePath(filePath, 'results_file');
   const content = await safeReadFile(confined, LIMITS.maxReadBytes);
-  return getSemgrepFindings(parseSemgrepResults(content));
+  return loadSemgrep(content);
+}
+
+function assertComparable(loaded: LoadedSemgrep, label: string): void {
+  const record = loaded.document as Record<string, unknown>;
+  const schema = typeof record.$schema === 'string' ? record.$schema.toLowerCase() : '';
+  const version = typeof record.version === 'string' ? record.version : '';
+  if ((schema.includes('sarif') || version.startsWith('2.1')) && Array.isArray(record.runs)) {
+    throw new McpError(
+      ErrorCode.InvalidParams,
+      `${label} is SARIF. compare_results reads Semgrep JSON. Ingest both files with ingest_sarif before comparing.`,
+    );
+  }
+  if (loaded.inputTruncated) {
+    throw new McpError(
+      ErrorCode.InvalidParams,
+      `${label} is a partial scan (truncated: true). compare_results refuses a summary that would hide missing findings.`,
+    );
+  }
 }
 
 async function handleAnalyzeResults(rawArgs: unknown): Promise<ToolResult> {
   const { file } = parseResultsFile(rawArgs);
-  const findings = await readResults(file);
+  const { findings, inputTruncated } = await readResults(file);
   const bySeverity: Record<string, number> = {};
   const byRule: Record<string, number> = {};
   for (const finding of findings) {
@@ -254,6 +287,7 @@ async function handleAnalyzeResults(rawArgs: unknown): Promise<ToolResult> {
   }
   return textResult(JSON.stringify({
     total_findings: findings.length,
+    input_truncated: inputTruncated,
     by_severity: bySeverity,
     by_rule: byRule,
   }, null, 2));
@@ -275,14 +309,18 @@ async function handleCreateRule(rawArgs: unknown): Promise<ToolResult> {
 
 async function handleFilterResults(rawArgs: unknown): Promise<ToolResult> {
   const { args, file } = parseResultsFile(rawArgs);
-  let findings = await readResults(file);
+  const loaded = await readResults(file);
+  let findings = loaded.findings;
   const severity = optionalString(args, 'severity', 16);
   if (severity !== undefined) {
     const upper = severity.toUpperCase();
     if (!ALLOWED_SEVERITY.has(upper)) {
       throw new McpError(ErrorCode.InvalidParams, 'severity must be one of: ERROR, WARNING, INFO');
     }
-    findings = findings.filter((finding) => (finding.extra?.severity ?? '').toUpperCase() === upper);
+    findings = findings.filter((finding) => {
+      const value = finding.extra?.severity;
+      return typeof value === 'string' && value.toUpperCase() === upper;
+    });
   }
   const ruleId = optionalString(args, 'rule_id', LIMITS.maxRuleIdLength);
   if (ruleId !== undefined) {
@@ -304,6 +342,7 @@ async function handleFilterResults(rawArgs: unknown): Promise<ToolResult> {
   return textResult(JSON.stringify({
     results: findings.slice(0, LIMITS.maxReturnedFindings),
     truncated,
+    input_truncated: loaded.inputTruncated,
   }, null, 2));
 }
 
@@ -335,8 +374,14 @@ async function handleExportResults(rawArgs: unknown): Promise<ToolResult> {
     throw new McpError(ErrorCode.InvalidParams, 'format must be json, sarif, or text');
   }
   const content = await safeReadFile(resultsFile, LIMITS.maxReadBytes);
-  const results = parseSemgrepResults(content);
-  const findings = getSemgrepFindings(results);
+  const loaded = loadSemgrep(content);
+  const { document: results, findings } = loaded;
+  if (loaded.inputTruncated && format !== 'json') {
+    throw new McpError(
+      ErrorCode.InvalidParams,
+      'refusing to export a partial scan as sarif or text. Export json to keep truncated: true.',
+    );
+  }
   if (findings.length > LIMITS.maxFindings) {
     throw new McpError(
       ErrorCode.InvalidParams,
@@ -361,8 +406,9 @@ async function handleExportResults(rawArgs: unknown): Promise<ToolResult> {
   return textResult(`Results successfully exported to ${outputFile}`);
 }
 
-function sarifLevel(severity: string | undefined): 'error' | 'warning' | 'note' {
-  switch ((severity ?? '').toUpperCase()) {
+function sarifLevel(severity: unknown): 'error' | 'warning' | 'note' {
+  const label = typeof severity === 'string' ? severity.toUpperCase() : '';
+  switch (label) {
     case 'ERROR':
       return 'error';
     case 'INFO':
@@ -418,8 +464,12 @@ async function handleCompareResults(rawArgs: unknown): Promise<ToolResult> {
     safeReadFile(oldFile, LIMITS.maxReadBytes),
     safeReadFile(newFile, LIMITS.maxReadBytes),
   ]);
-  const oldFindings = getSemgrepFindings(parseSemgrepResults(oldContent));
-  const newFindings = getSemgrepFindings(parseSemgrepResults(newContent));
+  const oldLoaded = loadSemgrep(oldContent);
+  const newLoaded = loadSemgrep(newContent);
+  assertComparable(oldLoaded, 'old_results');
+  assertComparable(newLoaded, 'new_results');
+  const oldFindings = oldLoaded.findings;
+  const newFindings = newLoaded.findings;
   const oldKeys = new Set(oldFindings.map(findingKey));
   const newKeys = new Set(newFindings.map(findingKey));
   const added = newFindings.filter((finding) => !oldKeys.has(findingKey(finding)));
@@ -472,13 +522,29 @@ async function handleEnrich(rawArgs: unknown): Promise<ToolResult> {
     throw new McpError(ErrorCode.InvalidParams, 'provide exactly one of findings or findings_file');
   }
   const depth = parseDepth(args.depth);
-  const findings = findingsFile
+  const loaded = findingsFile
     ? await findingsFromFile(findingsFile)
-    : inlineFindings(inline);
+    : { findings: inlineFindings(inline), inputTruncated: false, warnings: [] as string[] };
+  const findings = loaded.findings;
   const cache = new Map<string, Awaited<ReturnType<typeof queryBlastRadius>>>();
   let unavailableReason: string | null = null;
   const enriched = [];
   for (const finding of findings) {
+    if (finding.path.trim().length === 0) {
+      enriched.push({
+        ...finding,
+        blastRadius: {
+          available: false,
+          source: 'none',
+          target: '',
+          directDependents: [],
+          transitiveDependentCount: null,
+          summary: null,
+          reason: 'finding has no path',
+        },
+      });
+      continue;
+    }
     const absolute = pathInsideRoot(root, finding.path);
     const relative = relativeImpactTarget(root, absolute);
     let blastRadius = cache.get(absolute);
@@ -513,6 +579,8 @@ async function handleEnrich(rawArgs: unknown): Promise<ToolResult> {
     root,
     loctree: 'source-available',
     license: 'BUSL-1.1',
+    truncated: loaded.inputTruncated,
+    warnings: loaded.warnings,
     findings: enriched,
   }, null, 2));
 }
@@ -532,7 +600,13 @@ function parseDepth(value: unknown): number | undefined {
 
 type EnrichableFinding = Record<string, unknown> & { path: string };
 
-async function findingsFromFile(file: string): Promise<EnrichableFinding[]> {
+interface LoadedEnrichment {
+  findings: EnrichableFinding[];
+  inputTruncated: boolean;
+  warnings: string[];
+}
+
+async function findingsFromFile(file: string): Promise<LoadedEnrichment> {
   const text = await safeReadFile(validateAbsolutePath(file, 'findings_file'), LIMITS.maxReadBytes);
   let parsed: unknown;
   try {
@@ -542,11 +616,19 @@ async function findingsFromFile(file: string): Promise<EnrichableFinding[]> {
   }
   const normalized = normalizedFindings(parsed);
   if (normalized) {
-    return normalized;
+    const record = parsed as Record<string, unknown>;
+    const warnings = Array.isArray(record.warnings)
+      ? record.warnings.filter((item): item is string => typeof item === 'string').slice(0, 50)
+      : [];
+    return { findings: normalized, inputTruncated: record.truncated === true, warnings };
   }
   try {
     const ingested = ingestDocument(text);
-    return ingested.findings.map((finding: CodeFinding) => ({ ...finding }));
+    return {
+      findings: ingested.findings.map((finding: CodeFinding) => ({ ...finding })),
+      inputTruncated: ingested.truncated,
+      warnings: ingested.warnings,
+    };
   } catch (error) {
     if (error instanceof IngestError) {
       throw new McpError(ErrorCode.InvalidParams, error.message);
@@ -568,14 +650,14 @@ function normalizedFindings(parsed: unknown): EnrichableFinding[] | null {
 
 function inlineFindings(value: unknown): EnrichableFinding[] {
   if (!Array.isArray(value)) {
-    throw new McpError(ErrorCode.InvalidParams, `findings must be an array of 1 to ${LIMITS.maxReturnedFindings} objects`);
+    throw new McpError(ErrorCode.InvalidParams, `findings must be an array of at most ${LIMITS.maxFindings} objects`);
   }
   return coerceFindings(value, 'findings');
 }
 
 function coerceFindings(value: unknown[], label: string): EnrichableFinding[] {
-  if (value.length === 0 || value.length > LIMITS.maxFindings) {
-    throw new McpError(ErrorCode.InvalidParams, `${label} must contain 1 to ${LIMITS.maxFindings} objects`);
+  if (value.length > LIMITS.maxFindings) {
+    throw new McpError(ErrorCode.InvalidParams, `${label} must contain at most ${LIMITS.maxFindings} objects`);
   }
   return value.map((entry) => {
     const record = asRecord(entry, 'finding');

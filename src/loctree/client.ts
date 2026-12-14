@@ -279,6 +279,7 @@ async function queryViaMcp(bin: string, target: string, root: string, depth: num
     let buffer = '';
     let settled = false;
     const pending = new Map<number, (message: RpcMessage) => void>();
+    const requestTimers = new Set<ReturnType<typeof setTimeout>>();
     let nextId = 1;
     const finish = (value: BlastRadius | null): void => {
       if (settled) {
@@ -286,11 +287,18 @@ async function queryViaMcp(bin: string, target: string, root: string, depth: num
       }
       settled = true;
       clearTimeout(timer);
+      for (const requestTimer of requestTimers) {
+        clearTimeout(requestTimer);
+      }
+      requestTimers.clear();
+      pending.clear();
       child.kill('SIGKILL');
       resolve(value);
     };
     const timer = setTimeout(() => finish(null), MCP_TIMEOUT_MS);
     child.on('error', () => finish(null));
+    child.on('close', () => finish(null));
+    child.stderr?.resume();
     child.stdout?.on('data', (chunk: Buffer | string) => {
       buffer += chunk.toString();
       if (buffer.length > 1_048_576) {
@@ -322,14 +330,21 @@ async function queryViaMcp(bin: string, target: string, root: string, depth: num
 
     const request = (method: string, params: Record<string, unknown>): Promise<RpcMessage> => new Promise(
       (resolveRequest, rejectRequest) => {
+        if (settled) {
+          rejectRequest(new Error('mcp closed'));
+          return;
+        }
         const id = nextId;
         nextId += 1;
         const requestTimer = setTimeout(() => {
           pending.delete(id);
+          requestTimers.delete(requestTimer);
           rejectRequest(new Error('mcp timeout'));
         }, 10_000);
+        requestTimers.add(requestTimer);
         pending.set(id, (message) => {
           clearTimeout(requestTimer);
+          requestTimers.delete(requestTimer);
           resolveRequest(message);
         });
         child.stdin?.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);

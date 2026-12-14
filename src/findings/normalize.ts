@@ -94,7 +94,7 @@ function fingerprintFor(ruleId: string, filePath: string, line: number, column: 
 function ingestSemgrep(record: Record<string, unknown>, maxFindings: number): IngestedFindings {
   const warnings: string[] = [];
   const findings: CodeFinding[] = [];
-  let truncated = false;
+  let truncated = record.truncated === true;
   const engine = engineFromName(record.engine ?? nestedEngine(record.version), 'semgrep');
   const results = record.results as unknown[];
   for (const entry of results) {
@@ -195,6 +195,7 @@ function ingestSarif(record: Record<string, unknown>, maxFindings: number): Inge
     if (!Array.isArray(results)) {
       continue;
     }
+    const artifacts = Array.isArray(runRecord.artifacts) ? runRecord.artifacts : [];
     for (const entry of results) {
       if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
         warnings.push('skipped a non-object SARIF result');
@@ -208,7 +209,7 @@ function ingestSarif(record: Record<string, unknown>, maxFindings: number): Inge
       const result = entry as Record<string, unknown>;
       const ruleId = typeof result.ruleId === 'string' ? result.ruleId : 'unknown';
       const level = result.level ?? defaultRuleLevel(driver, ruleId) ?? 'warning';
-      findings.push(sarifFinding(result, runEngine, level));
+      findings.push(sarifFinding(result, runEngine, level, artifacts, warnings));
     }
   }
 
@@ -216,7 +217,41 @@ function ingestSarif(record: Record<string, unknown>, maxFindings: number): Inge
   return { format: 'sarif', engine, findings, truncated, warnings };
 }
 
-function sarifFinding(entry: Record<string, unknown>, engine: FindingEngine, level: unknown): CodeFinding {
+function artifactUri(
+  artifact: Record<string, unknown>,
+  artifacts: unknown[],
+  warnings: string[],
+): string {
+  if (typeof artifact.uri === 'string' && artifact.uri.length > 0) {
+    return artifact.uri;
+  }
+  if (artifact.index === undefined) {
+    return '';
+  }
+  const index = artifact.index;
+  const referenced = typeof index === 'number' && Number.isInteger(index) && index >= 0
+    ? artifacts[index]
+    : undefined;
+  const location = referenced && typeof referenced === 'object' && !Array.isArray(referenced)
+    ? (referenced as Record<string, unknown>).location
+    : undefined;
+  const uri = location && typeof location === 'object' && !Array.isArray(location)
+    ? (location as Record<string, unknown>).uri
+    : undefined;
+  if (typeof uri === 'string' && uri.length > 0) {
+    return uri;
+  }
+  warnings.push('unresolved SARIF artifact index');
+  return '';
+}
+
+function sarifFinding(
+  entry: Record<string, unknown>,
+  engine: FindingEngine,
+  level: unknown,
+  artifacts: unknown[],
+  warnings: string[],
+): CodeFinding {
   const ruleId = clip(typeof entry.ruleId === 'string' ? entry.ruleId : 'unknown');
   const messageRecord = entry.message && typeof entry.message === 'object' && !Array.isArray(entry.message)
     ? entry.message as Record<string, unknown>
@@ -241,7 +276,7 @@ function sarifFinding(entry: Record<string, unknown>, engine: FindingEngine, lev
   const region = physical.region && typeof physical.region === 'object' && !Array.isArray(physical.region)
     ? physical.region as Record<string, unknown>
     : {};
-  const filePath = clip(typeof artifact.uri === 'string' ? artifact.uri : '');
+  const filePath = clip(artifactUri(artifact, artifacts, warnings));
   const startLine = finiteNumber(region.startLine) ?? 1;
   const startColumn = finiteNumber(region.startColumn);
   const fingerprints = entry.partialFingerprints && typeof entry.partialFingerprints === 'object'
