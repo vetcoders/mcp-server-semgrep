@@ -1,25 +1,20 @@
 {
   "compilerOptions": {
-    "target": "ES2020",
+    "target": "ES2022",
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
     "outDir": "./build",
     "rootDir": "./src",
     "strict": true,
+    "noImplicitAny": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
-    "resolveJsonModule": true,
-    "allowSyntheticDefaultImports": true,
-    "noImplicitAny": false,
-    "baseUrl": ".",
-    "paths": {
-      "@modelcontextprotocol/sdk": ["node_modules/@modelcontextprotocol/sdk/dist/esm"],
-      "@modelcontextprotocol/sdk/*": ["node_modules/@modelcontextprotocol/sdk/dist/esm/*"],
-      "@modelcontextprotocol/sdk/server": ["node_modules/@modelcontextprotocol/sdk/dist/esm/server"],
-      "@modelcontextprotocol/sdk/server/stdio": ["node_modules/@modelcontextprotocol/sdk/dist/esm/server/stdio"],
-      "@modelcontextprotocol/sdk/shared": ["node_modules/@modelcontextprotocol/sdk/dist/esm/shared"]
-    }
+    "resolveJsonModule": true
   },
   "include": ["src/**/*"],
   "exclude": ["node_modules", "build"]
