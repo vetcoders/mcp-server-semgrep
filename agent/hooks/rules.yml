@@ -1,0 +1,26 @@
+rules:
+  - id: mcp-server-semgrep.child-process-shell
+    languages:
+      - javascript
+      - typescript
+    severity: ERROR
+    message: >-
+      Shell-backed child_process.exec or execSync runs commands through a
+      shell. Use spawn or execFile with an argument array and keep shell: false.
+    pattern-either:
+      - pattern: child_process.exec($CMD, ...)
+      - pattern: child_process.execSync($CMD, ...)
+      - patterns:
+          - pattern-inside: |
+              import $STMT from 'child_process'
+              ...
+          - pattern-either:
+              - pattern: child_process.exec($CMD, ...)
+              - pattern: child_process.execSync($CMD, ...)
+      - patterns:
+          - pattern-inside: |
+              import { $...IMPORTS } from 'child_process'
+              ...
+          - pattern-either:
+              - pattern: exec($CMD, ...)
+              - pattern: execSync($CMD, ...)
