@@ -14,7 +14,7 @@ import type { SemgrepFinding, SemgrepResults } from './security/results.js';
 import { asRecord, optionalString, parseResultsFile, parseScanArgs, requiredString } from './security/schema.js';
 import { ALLOWED_LANGUAGE, ALLOWED_SEVERITY, buildRuleYaml } from './security/yaml.js';
 
-export const SERVER_VERSION = '1.0.1';
+export { SERVER_VERSION } from './version.js';
 
 type ToolResult = {
   content: Array<{ type: 'text'; text: string }>;

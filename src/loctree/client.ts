@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { resolveAllowlistedBinary, runArgv } from '../security/exec.js';
 import { LIMITS } from '../security/limits.js';
+import { SERVER_VERSION } from '../version.js';
 
 const BINARIES = ['loct', 'loctree'] as const;
 const LIST_CAP = 200;
@@ -356,7 +357,7 @@ async function queryViaMcp(bin: string, target: string, root: string, depth: num
         await request('initialize', {
           protocolVersion: '2024-11-05',
           capabilities: {},
-          clientInfo: { name: 'mcp-server-semgrep', version: '1.0.1' },
+          clientInfo: { name: 'mcp-server-semgrep', version: SERVER_VERSION },
         });
         child.stdin?.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`);
         const listed = await request('tools/list', {});

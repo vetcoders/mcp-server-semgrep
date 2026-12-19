@@ -31,5 +31,7 @@ describe('source guards', () => {
   it('keeps the server version aligned with package.json', () => {
     const pkg = JSON.parse(source('package.json')) as { version: string };
     expect(pkg.version).toBe(SERVER_VERSION);
+    expect(SERVER_VERSION).toBe('2.0.0');
+    expect(source('src/loctree/client.ts')).toContain('version: SERVER_VERSION');
   });
 });
