@@ -51,12 +51,19 @@ jobs:
           fi
           # --config auto cannot run with --metrics=off on Semgrep, and OpenGrep
           # rejects --metrics entirely. Semgrep then uses its default metrics=auto.
+          scan_status=0
           "$SCANNER" scan \
             --config security/self-scan.yml \
             --config auto \
             --sarif \
             --output semgrep.sarif \
-            --error
+            --error || scan_status=$?
+          # Semgrep writes nosemgrep hits into SARIF with suppressions.inSource.
+          # GitHub code scanning ignores that field and would open the alert anyway.
+          if [ -f semgrep.sarif ]; then
+            python3 scripts/drop-sarif-suppressions.py semgrep.sarif
+          fi
+          exit "$scan_status"
 
       - name: Upload SARIF to GitHub
         if: hashFiles('semgrep.sarif') != '' && (success() || failure()) && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
