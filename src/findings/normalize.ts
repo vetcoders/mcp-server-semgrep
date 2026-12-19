@@ -94,7 +94,7 @@ function fingerprintFor(ruleId: string, filePath: string, line: number, column: 
 function ingestSemgrep(record: Record<string, unknown>, maxFindings: number): IngestedFindings {
   const warnings: string[] = [];
   const findings: CodeFinding[] = [];
-  let truncated = record.truncated === true;
+  let truncated = record.truncated === true || record.input_truncated === true;
   const engine = engineFromName(record.engine ?? nestedEngine(record.version), 'semgrep');
   const results = record.results as unknown[];
   for (const entry of results) {

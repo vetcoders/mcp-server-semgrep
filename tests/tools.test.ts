@@ -216,6 +216,44 @@ describe('dispatchTool', () => {
         output_file: path.join(root, 'clipped.txt'),
         format: 'text',
       })).rejects.toThrow(/partial scan/);
+      const filteredPartial = path.join(root, 'filtered-partial.json');
+      writeFileSync(filteredPartial, JSON.stringify({
+        truncated: false,
+        input_truncated: true,
+        results: [{ check_id: 'a', path: 'a.ts' }],
+      }));
+      await expect(dispatchTool('compare_results', {
+        old_results: filteredPartial,
+        new_results: filteredPartial,
+      })).rejects.toThrow(/partial scan/);
+      await expect(dispatchTool('export_results', {
+        results_file: filteredPartial,
+        output_file: path.join(root, 'filtered-partial.txt'),
+        format: 'text',
+      })).rejects.toThrow(/partial scan/);
+      const ingestedEnvelope = path.join(root, 'ingested.json');
+      writeFileSync(ingestedEnvelope, JSON.stringify({
+        format: 'sarif',
+        findings: [{ path: 'src/a.ts', ruleId: 'one' }],
+      }));
+      await expect(dispatchTool('compare_results', {
+        old_results: ingestedEnvelope,
+        new_results: ingestedEnvelope,
+      })).rejects.toThrow(/ingest_sarif/);
+      const pathless = JSON.parse(textOf(await dispatchTool('enrich_findings', {
+        root,
+        findings: [{ path: '', ruleId: 'no-path' }],
+      })));
+      expect(pathless.findings[0].blastRadius.reason).toBe('finding has no path');
+      const pathlessFile = path.join(root, 'pathless.json');
+      writeFileSync(pathlessFile, JSON.stringify({
+        findings: [{ path: '', ruleId: 'no-path' }],
+      }));
+      const fromPathless = JSON.parse(textOf(await dispatchTool('enrich_findings', {
+        root,
+        findings_file: pathlessFile,
+      })));
+      expect(fromPathless.findings[0].blastRadius.reason).toBe('finding has no path');
       const listed = textOf(await dispatchTool('list_rules', { language: 'python' }));
       expect(listed).toContain('python');
       await expect(dispatchTool('list_rules', { language: 'python;id' })).rejects.toThrow(McpError);

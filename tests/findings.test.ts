@@ -114,6 +114,13 @@ describe('ingestDocument', () => {
     expect(partial.truncated).toBe(true);
     expect(partial.findings).toHaveLength(1);
 
+    const reloaded = ingestDocument(JSON.stringify({
+      truncated: false,
+      input_truncated: true,
+      results: [{ check_id: 'one', path: 'a.ts', extra: { message: 'x' } }],
+    }));
+    expect(reloaded.truncated).toBe(true);
+
     const indexed = ingestDocument(JSON.stringify({
       version: '2.1.0',
       runs: [{

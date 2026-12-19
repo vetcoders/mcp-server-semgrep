@@ -241,11 +241,15 @@ interface LoadedSemgrep {
   document: SemgrepResults;
 }
 
+function documentIsPartial(document: SemgrepResults): boolean {
+  return document.truncated === true || document.input_truncated === true;
+}
+
 function loadSemgrep(content: string): LoadedSemgrep {
   const document = parseSemgrepResults(content);
   return {
     findings: getSemgrepFindings(document),
-    inputTruncated: document.truncated === true,
+    inputTruncated: documentIsPartial(document),
     document,
   };
 }
@@ -263,7 +267,19 @@ function assertComparable(loaded: LoadedSemgrep, label: string): void {
   if ((schema.includes('sarif') || version.startsWith('2.1')) && Array.isArray(record.runs)) {
     throw new McpError(
       ErrorCode.InvalidParams,
-      `${label} is SARIF. compare_results reads Semgrep JSON. Ingest both files with ingest_sarif before comparing.`,
+      `${label} is SARIF. compare_results reads Semgrep JSON with a top-level results array.`,
+    );
+  }
+  if (Array.isArray(record.findings) && !Array.isArray(record.results)) {
+    throw new McpError(
+      ErrorCode.InvalidParams,
+      `${label} is an ingest_sarif findings envelope. compare_results reads Semgrep JSON with a top-level results array.`,
+    );
+  }
+  if (!Array.isArray(record.results)) {
+    throw new McpError(
+      ErrorCode.InvalidParams,
+      `${label} is not Semgrep JSON. compare_results reads a top-level results array.`,
     );
   }
   if (loaded.inputTruncated) {
@@ -620,7 +636,11 @@ async function findingsFromFile(file: string): Promise<LoadedEnrichment> {
     const warnings = Array.isArray(record.warnings)
       ? record.warnings.filter((item): item is string => typeof item === 'string').slice(0, 50)
       : [];
-    return { findings: normalized, inputTruncated: record.truncated === true, warnings };
+    return {
+      findings: normalized,
+      inputTruncated: record.truncated === true || record.input_truncated === true,
+      warnings,
+    };
   }
   try {
     const ingested = ingestDocument(text);
@@ -661,8 +681,19 @@ function coerceFindings(value: unknown[], label: string): EnrichableFinding[] {
   }
   return value.map((entry) => {
     const record = asRecord(entry, 'finding');
-    return { ...record, path: requiredString(record, 'path', LIMITS.maxPathLength) };
+    return { ...record, path: findingPath(record) };
   });
+}
+
+function findingPath(record: Record<string, unknown>): string {
+  const value = record.path;
+  if (typeof value !== 'string' || value.length > LIMITS.maxPathLength) {
+    throw new McpError(
+      ErrorCode.InvalidParams,
+      `path must be a string up to ${LIMITS.maxPathLength} characters`,
+    );
+  }
+  return value;
 }
 
 export function toolNames(): string[] {

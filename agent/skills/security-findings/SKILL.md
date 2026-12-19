@@ -14,7 +14,7 @@ Prefer these tools (names may appear with your server prefix):
 1. **scan_directory** — scan paths inside the allowed workspace roots.
 2. **ingest_sarif** — load SARIF from a prior scan or another tool.
 3. **enrich_findings** — attach context such as blast radius when Loctree data is available.
-4. **compare_results** — diff two Semgrep JSON files (each has a top-level `results` array). It rejects SARIF and any file marked `truncated: true`. For SARIF, call **ingest_sarif** on each file first; this tool does not compare SARIF runs.
+4. **compare_results** — diff two Semgrep JSON files (each has a top-level `results` array). It rejects SARIF, `ingest_sarif` findings envelopes, and any file marked `truncated: true` or `input_truncated: true`. This tool does not compare SARIF runs.
 
 Keep every scan path **inside the workspace** the server allows. Do not point tools at system directories or paths outside the project.
 
