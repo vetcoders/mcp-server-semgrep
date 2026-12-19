@@ -39,4 +39,4 @@ The container image (`Dockerfile`) is `node:22.24.0-bookworm-slim`, installs `se
 - Semgrep may still follow symlinks inside a tree it scans. This server does not pre-walk the tree.
 - The regex guard is a heuristic plus a timeout. A timeout does not instantly stop every expression.
 - The Loctree MCP fallback (`loct mcp`, tools `impact`, `loctree_impact`, or `get_impact`) is best-effort and was not checked against a released Loctree binary.
-- CI self-scan uses the local rule in `security/self-scan.yml` plus the public `p/ci` ruleset. That is not a full audit of this repository.
+- CI self-scan uses the local rule in `security/self-scan.yml` plus `--config auto`. That is not a full audit of this repository.

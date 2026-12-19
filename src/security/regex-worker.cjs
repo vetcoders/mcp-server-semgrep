@@ -9,6 +9,9 @@ parentPort.on('message', (msg) => {
   }
   let expression;
   try {
+    // filter_results compiles a caller pattern here, off the main thread.
+    // Nested quantifiers are rejected first, and the worker is killed on timeout.
+    // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
     expression = new RegExp(msg.pattern);
   } catch {
     parentPort.postMessage({ ok: false, error: 'compile' });

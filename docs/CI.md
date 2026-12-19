@@ -25,4 +25,4 @@ No owner change is required for that job to pass. To make this pinned workflow t
 
 ## Semgrep
 
-The self-scan does not use Semgrep Cloud and does not read `SEMGREP_APP_TOKEN`. It installs OpenGrep when `pip install opengrep` succeeds, otherwise `semgrep==1.161.0`, then runs `security/self-scan.yml` and `p/ci` with `--error`. Findings fail the job. SARIF is uploaded with `github/codeql-action/upload-sarif` for same-repository pull requests, and the file is also kept as the `semgrep-sarif` artifact.
+The self-scan does not use Semgrep Cloud and does not read `SEMGREP_APP_TOKEN`. It installs OpenGrep when `pip install opengrep` succeeds, otherwise `semgrep==1.161.0`, then runs `security/self-scan.yml` and `--config auto` with `--error`. Findings fail the job. `--metrics=off` is omitted: Semgrep refuses `--config auto` when metrics are off, and OpenGrep rejects `--metrics`. Semgrep therefore uses its default `metrics=auto` for that registry fetch. SARIF is uploaded with `github/codeql-action/upload-sarif` for same-repository pull requests, and the file is also kept as the `semgrep-sarif` artifact.

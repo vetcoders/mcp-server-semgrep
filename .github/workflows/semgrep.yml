@@ -49,12 +49,13 @@ jobs:
             echo "Neither opengrep nor semgrep found on PATH after install." >&2
             exit 1
           fi
+          # --config auto cannot run with --metrics=off on Semgrep, and OpenGrep
+          # rejects --metrics entirely. Semgrep then uses its default metrics=auto.
           "$SCANNER" scan \
             --config security/self-scan.yml \
-            --config p/ci \
+            --config auto \
             --sarif \
             --output semgrep.sarif \
-            --metrics=off \
             --error
 
       - name: Upload SARIF to GitHub

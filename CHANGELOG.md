@@ -33,7 +33,7 @@ Breaking release from 1.0.1. `engines.node` is now `>=22`, and the server no lon
 - `enrich_findings` adds Loctree blast radius when `loct` or `loctree` is installed, and degrades when it is not. Loctree is source-available (BUSL-1.1).
 - `scan_directory` accepts `engine: opengrep`. OpenGrep is not vendored (LGPL-2.1).
 - Opt-in `agent/` skill and post-edit hook.
-- CI: Node 22/24/26, typecheck, lint, coverage, `npm audit --audit-level=high`, CodeQL, Semgrep/OpenGrep SARIF, dependency review, gitleaks, OpenSSF Scorecard, Dependabot, CODEOWNERS, and a PR template.
+- CI: Node 22/24/26, typecheck, lint, coverage, `npm audit --audit-level=high`, CodeQL, Semgrep/OpenGrep SARIF with `security/self-scan.yml` and `--config auto`, dependency review, gitleaks, OpenSSF Scorecard, Dependabot, CODEOWNERS, and a PR template.
 - `release.yml` publishes with npm OIDC trusted publishing (`--provenance`, no `NPM_TOKEN`). It runs only on a tag push or a manual dispatch.
 
 ### Changed
