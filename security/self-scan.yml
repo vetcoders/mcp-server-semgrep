@@ -1,0 +1,10 @@
+rules:
+  - id: mcp-server-semgrep.child-process-shell
+    message: do not pass a shell command string; use an argument array
+    severity: ERROR
+    languages:
+      - javascript
+      - typescript
+    pattern-either:
+      - pattern: exec(...)
+      - pattern: execSync(...)

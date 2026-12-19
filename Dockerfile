@@ -1,37 +1,40 @@
-FROM node:20-slim AS build
+FROM node:22.24.0-bookworm-slim AS build
 
 WORKDIR /app
 
 COPY package.json package-lock.json ./
-RUN npm ci --omit=optional --ignore-scripts
+RUN npm ci --ignore-scripts
 
 COPY tsconfig.json ./
 COPY src ./src
 RUN npm run build
 
-FROM node:20-slim AS runtime
+FROM node:22.24.0-bookworm-slim AS runtime
 
 ARG SEMGREP_VERSION=1.161.0
 ENV NODE_ENV=production
-ENV MCP_SERVER_SEMGREP_ALLOWED_ROOTS=/workspace:/app
+ENV MCP_SERVER_SEMGREP_ALLOWED_ROOTS=/workspace
 
 WORKDIR /app
 
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends ca-certificates curl git \
-  && curl -LsSf https://astral.sh/uv/install.sh | UV_INSTALL_DIR="/usr/local/bin" sh \
-  && uv python install 3.12 \
-  && uv tool install --python 3.12 "semgrep==${SEMGREP_VERSION}" \
-  && ln -sf /root/.local/bin/semgrep /usr/local/bin/semgrep \
+  && apt-get install -y --no-install-recommends python3 python3-venv python3-pip ca-certificates \
+  && python3 -m venv /opt/semgrep \
+  && /opt/semgrep/bin/pip install --no-cache-dir --upgrade pip \
+  && /opt/semgrep/bin/pip install --no-cache-dir "semgrep==${SEMGREP_VERSION}" \
+  && ln -sf /opt/semgrep/bin/semgrep /usr/local/bin/semgrep \
   && semgrep --version \
-  && apt-get clean \
-  && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
+  && apt-get purge -y python3-pip \
+  && apt-get autoremove -y \
+  && rm -rf /var/lib/apt/lists/* /root/.cache
 
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev --omit=optional --ignore-scripts \
+RUN npm ci --omit=dev --ignore-scripts \
   && npm cache clean --force
 
 COPY --from=build /app/build ./build
-RUN mkdir -p /workspace
+RUN mkdir -p /workspace && chown node:node /workspace
+
+USER node
 
 CMD ["node", "build/index.js"]

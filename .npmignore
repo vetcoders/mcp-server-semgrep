@@ -35,7 +35,6 @@ tsconfig.tsbuildinfo
 # Keep only necessary documentation
 CONTRIBUTING.md
 test-rule.yaml
-test-token.js
 
 # Include compiled code and README
 !build/

@@ -1,0 +1,52 @@
+name: Gitleaks
+
+on:
+  pull_request: {}
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  gitleaks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # gitleaks-action v2 refuses organization repositories unless the secret
+      # GITLEAKS_LICENSE is set. The scanner is the MIT CLI. See docs/CI.md.
+      - name: Install gitleaks 8.30.1
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="8.30.1"
+          archive="gitleaks_${version}_linux_x64.tar.gz"
+          url="https://github.com/gitleaks/gitleaks/releases/download/v${version}/${archive}"
+          checksum="551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+          curl --fail --silent --show-error --location "${url}" --output "${archive}"
+          echo "${checksum}  ${archive}" | sha256sum --check
+          tar --extract --gzip --file "${archive}" gitleaks
+          install -m 0755 gitleaks "${RUNNER_TEMP}/gitleaks"
+          "${RUNNER_TEMP}/gitleaks" version
+
+      - name: Scan commits
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          args=(detect --source . --redact --verbose --no-banner)
+          if [[ "${EVENT_NAME}" == "pull_request" ]]; then
+            if [[ ! "${BASE_SHA}" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "refusing an unexpected pull request base" >&2
+              exit 1
+            fi
+            args+=(--log-opts="${BASE_SHA}..HEAD")
+          fi
+          "${RUNNER_TEMP}/gitleaks" "${args[@]}"

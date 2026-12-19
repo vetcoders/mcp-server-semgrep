@@ -1,0 +1,196 @@
+name: Release
+
+# npm trusted publishing for the single package mcp-server-semgrep.
+# Tag push and manual dispatch only. Pull requests do not run this workflow.
+# npm authenticates with the GitHub OIDC token. Do not add an NPM_TOKEN secret.
+# The publish job is the only job with id-token: write, and it is the only job
+# bound to the npm-publish environment. See docs/PUBLISHING.md before the first tag.
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to publish (vX.Y.Z)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+# workflow_dispatch selects the tag, and that event may write the default-branch
+# cache. Deny the cache token so the tag's install scripts cannot poison it.
+cache-mode: none
+
+concurrency:
+  group: npm-trusted-publish
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Verify tag, version, and changelog
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      release_tag: ${{ steps.meta.outputs.release_tag }}
+      verified_revision: ${{ steps.meta.outputs.verified_revision }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', inputs.tag) || github.ref }}
+
+      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6.2.0
+        with:
+          node-version: "22"
+
+      - name: Check version matches the tag and changelog
+        id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [[ "${EVENT_NAME}" == "workflow_dispatch" ]]; then
+            tag="${INPUT_TAG}"
+          else
+            tag="${GITHUB_REF#refs/tags/}"
+          fi
+          version="$(node scripts/release-check.mjs "${tag}")"
+          sha="$(git rev-parse --verify HEAD)"
+          if [[ ! "${sha}" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "refusing to publish an unexpected commit id" >&2
+            exit 1
+          fi
+          echo "version=${version}" >> "${GITHUB_OUTPUT}"
+          echo "release_tag=${tag}" >> "${GITHUB_OUTPUT}"
+          echo "verified_revision=${sha}" >> "${GITHUB_OUTPUT}"
+
+  gate:
+    name: Lint, typecheck, coverage, audit
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ needs.verify.outputs.verified_revision }}
+
+      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6.2.0
+        with:
+          node-version: "22"
+
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run test:coverage
+      - run: npm audit --audit-level=high
+
+  pack:
+    name: Build the immutable tarball
+    needs: [verify, gate]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ needs.verify.outputs.verified_revision }}
+
+      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6.2.0
+        with:
+          node-version: "22"
+
+      - name: Install, rebuild, and pack without lifecycle scripts
+        id: pack
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run rebuild
+          tgz="$(npm pack --ignore-scripts --json | node -e 'let s=""; process.stdin.on("data", (d) => { s += d; }); process.stdin.on("end", () => { process.stdout.write(JSON.parse(s)[0].filename); });')"
+          listing="$(tar -tzf "${tgz}")"
+          printf '%s\n' "${listing}" | grep -qx 'package/build/index.js'
+          printf '%s\n' "${listing}" | grep -qx 'package/build/security/regex-worker.cjs'
+          if printf '%s\n' "${listing}" | grep -E '(^|/)(node_modules/|\.env|test-token|smithery)'; then
+            echo "tarball contains a forbidden path" >&2
+            exit 1
+          fi
+          mkdir -p "${RUNNER_TEMP}/npm-dist"
+          cp "${tgz}" "${RUNNER_TEMP}/npm-dist/"
+          echo "tgz=${tgz}" >> "${GITHUB_OUTPUT}"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: npm-tgz
+          path: ${{ runner.temp }}/npm-dist/*.tgz
+          if-no-files-found: error
+
+  publish:
+    name: Publish to npm
+    needs: [verify, pack]
+    runs-on: ubuntu-latest
+    environment: npm-publish
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: npm-tgz
+          path: npm-package
+
+      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6.2.0
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Pin npm 11.17.0
+        run: npm install --global npm@11.17.0
+
+      - name: Publish the packed tarball with provenance
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          set -euo pipefail
+          # A retry after a partial success must not fail the release.
+          if [[ "$(npm view "mcp-server-semgrep@${RELEASE_VERSION}" version 2>/dev/null || true)" == "${RELEASE_VERSION}" ]]; then
+            echo "mcp-server-semgrep@${RELEASE_VERSION} is already on the registry; nothing to publish"
+            exit 0
+          fi
+          # The leading ./ stops npm from reading the path as a GitHub owner/repo shorthand.
+          npm publish ./npm-package/*.tgz --provenance --access public --ignore-scripts
+
+  github-release:
+    name: Publish GitHub release notes
+    needs: [verify, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ needs.verify.outputs.verified_revision }}
+
+      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6.2.0
+        with:
+          node-version: "22"
+
+      - name: Create or update the GitHub release from the changelog
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.verify.outputs.release_tag }}
+          RELEASE_VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          set -euo pipefail
+          notes="${RUNNER_TEMP}/release-notes.md"
+          node scripts/release-notes.mjs "${RELEASE_VERSION}" > "${notes}"
+          if gh release view "${RELEASE_TAG}" >/dev/null 2>&1; then
+            gh release edit "${RELEASE_TAG}" --notes-file "${notes}"
+          else
+            gh release create "${RELEASE_TAG}" --notes-file "${notes}" --title "${RELEASE_TAG}"
+          fi

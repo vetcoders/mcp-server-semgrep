@@ -79,16 +79,28 @@ describe('stdio smoke', () => {
       await client.connect(transport);
 
       const toolList = await client.listTools();
-      expect(toolList.tools.map((tool) => tool.name)).toContain('analyze_results');
+      const names = toolList.tools.map((tool) => tool.name);
+      expect(names).toEqual(expect.arrayContaining([
+        'scan_directory',
+        'analyze_results',
+        'compare_results',
+        'ingest_sarif',
+        'enrich_findings',
+      ]));
 
       const analysis = await client.callTool({
         name: 'analyze_results',
         arguments: { results_file: resultsFile },
       });
-      const textContent = analysis.content[0];
+      const content = analysis.content;
+      if (!Array.isArray(content)) {
+        throw new Error('tool result content was not a list');
+      }
+      const textContent = content[0] as { type?: string; text?: string };
 
       expect(textContent?.type).toBe('text');
-      expect(JSON.parse(textContent?.type === 'text' ? textContent.text : '{}')).toMatchObject({
+      const body = textContent?.type === 'text' ? textContent.text ?? '{}' : '{}';
+      expect(JSON.parse(body)).toMatchObject({
         total_findings: 1,
         by_severity: { WARNING: 1 },
         by_rule: { 'demo.rule': 1 },

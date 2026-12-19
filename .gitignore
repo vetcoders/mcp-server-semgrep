@@ -2,6 +2,7 @@ node_modules/
 build/
 .DS_Store
 coverage/
+tests/.tmp-fake-semgrep/
 .env
 *.log
 .vscode/

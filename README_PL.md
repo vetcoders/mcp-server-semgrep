@@ -1,255 +1,138 @@
-# MCP Server Semgrep
+<p align="center">
+  <img src="logo.svg" alt="mcp-server-semgrep — niezależny serwer MCP open source. Brak powiązań z Semgrep, Inc." width="640" />
+</p>
 
-![MCP Server Semgrep Logo](./logo.svg)
+<h1 align="center">MCP Server Semgrep</h1>
 
-## O projekcie
+<p align="center">
+  Lokalne skany Semgrep albo OpenGrep, wczytywanie SARIF i opcjonalne wzbogacanie o blast radius z Loctree.
+</p>
 
-Ten projekt został początkowo zainspirowany przez narzędzie [Semgrep](https://semgrep.dev), [The Replit Team](https://github.com/replit) i ich [Agent V2](https://replit.com), a także implementację [stefanskiasan/semgrep-mcp-server](https://github.com/stefanskiasan/semgrep-mcp-server), ale ewoluował w kierunku uproszczonej architektury z bezpośrednią integracją z oficjalnym SDK MCP.
+<p align="center">
+  <a href="https://www.npmjs.com/package/mcp-server-semgrep"><img alt="wersja npm" src="https://img.shields.io/npm/v/mcp-server-semgrep?style=flat-square&labelColor=111111&color=1f1f1f" /></a>
+  <a href="LICENSE"><img alt="licencja MIT" src="https://img.shields.io/npm/l/mcp-server-semgrep?style=flat-square&labelColor=111111&color=1f1f1f" /></a>
+  <a href="package.json"><img alt="Node.js 22 albo nowszy" src="https://img.shields.io/node/v/mcp-server-semgrep?style=flat-square&labelColor=111111&color=1f1f1f" /></a>
+  <a href="https://modelcontextprotocol.io"><img alt="Model Context Protocol" src="https://img.shields.io/badge/MCP-stdio-1f1f1f?style=flat-square&labelColor=111111" /></a>
+  <a href="https://glama.ai/mcp/servers/VetCoders/mcp-server-semgrep"><img alt="mcp-server-semgrep na Glama" src="https://glama.ai/mcp/servers/VetCoders/mcp-server-semgrep/badges/card.svg" /></a>
+</p>
 
-MCP Server Semgrep to serwer zgodny z protokołem [Model Context Protocol](https://modelcontextprotocol.io), który integruje potężne narzędzie analizy statycznej Semgrep z asystentami AI, takimi jak Anthropic Claude. Umożliwia przeprowadzanie zaawansowanych analiz kodu, wykrywanie błędów bezpieczeństwa oraz poprawę jakości kodu bezpośrednio w interfejsie konwersacyjnym.
+Niezależny serwer MCP open source. Brak powiązań z Semgrep, Inc.
 
-## Korzyści z integracji
+Lokalny serwer [Model Context Protocol](https://modelcontextprotocol.io) w wersji **2.0.0**. Uruchamia zainstalowane przez Ciebie CLI Semgrep albo OpenGrep, czyta JSON Semgrepa lub SARIF i może dodać kontekst blast radius z CLI Loctree, jeśli ten program jest dostępny.
 
-### Dla programistów i zespołów deweloperskich:
+W wersji 2.0.0 pakiet nie instaluje skanera, nie wysyła telemetrii i nie zawiera kodu Semgrepa, OpenGrepa ani Loctree.
 
-- **Holistyczna analiza kodu źródłowego** - wykrywanie problemów w całym projekcie, a nie tylko pojedynczych plikach
-- **Proaktywne wykrywanie błędów** - identyfikacja potencjalnych problemów, zanim staną się krytycznymi błędami
-- **Stała poprawa jakości kodu** - regularne skanowanie i refaktoryzacja prowadzą do stopniowej poprawy bazy kodu
-- **Spójność stylistyczna** - identyfikacja i naprawa niespójności w kodzie, takich jak:
-  - Przypadkowe warstwy z-index w CSS
-  - Niekonsekwentne nazewnictwo
-  - Duplikacje kodu
-  - "Magic numbers" zamiast nazwanych stałych
+## Wymagania
 
-### Dla bezpieczeństwa:
+- Node.js 22 albo nowszy (aktualne linie LTS: 22, 24 i 26)
+- Binarka `semgrep` albo `opengrep` na `PATH`, jeśli chcesz skanować. Serwer sam jej nie doinstaluje (`pip install` przy starcie został usunięty).
+- Opcjonalnie CLI `loct` albo `loctree`. [Loctree](https://loctree.dev) jest oprogramowaniem source-available na licencji BUSL-1.1. Nie jest open source. Ten pakiet MIT nie kopiuje jego kodu.
 
-- **Automatyczna weryfikacja kodu pod kątem znanych luk** - skanowanie w poszukiwaniu znanych wzorców problemów bezpieczeństwa
-- **Dostosowane reguły bezpieczeństwa** - tworzenie reguł specyficznych dla projektu
-- **Edukacja zespołu** - uczenie bezpiecznych praktyk programowania poprzez wykrywanie potencjalnych problemów
-
-### Dla utrzymania i rozwoju projektów:
-
-- **Dokumentacja "na żywo"** - AI może wyjaśnić, dlaczego dany fragment kodu jest problematyczny i jak go poprawić
-- **Redukcja długu technicznego** - systematyczne wykrywanie i naprawianie problematycznych obszarów
-- **Usprawnienie code review** - automatyczne wykrywanie typowych problemów pozwala skupić się na bardziej złożonych kwestiach
-
-## Kluczowe cechy
-
-- Bezpośrednia integracja z oficjalnym SDK MCP
-- Uproszczona architektura ze skonsolidowanymi handlerami
-- Czysta implementacja w ES Modules
-- Wydajna obsługa błędów i walidacji ścieżek dla bezpieczeństwa
-- Interfejs i dokumentacja w językach polskim i angielskim
-- Kompleksowe testy jednostkowe
-- Rozbudowana dokumentacja
-- Kompatybilność z różnymi platformami (Windows, macOS, Linux)
-- Elastyczne wykrywanie i zarządzanie instalacją Semgrep
-
-## Funkcje
-
-MCP Server Semgrep zapewnia następujące narzędzia:
-
-- **scan_directory**: Skanowanie kodu źródłowego pod kątem potencjalnych problemów
-- **list_rules**: Wyświetlanie dostępnych reguł i języków obsługiwanych przez Semgrep
-- **analyze_results**: Szczegółowa analiza wyników skanowania
-- **create_rule**: Tworzenie niestandardowych reguł Semgrep
-- **filter_results**: Filtrowanie wyników według różnych kryteriów
-- **export_results**: Eksportowanie wyników w różnych formatach
-- **compare_results**: Porównywanie dwóch zestawów wyników (np. przed i po zmianach)
-
-## Typowe przypadki użycia
-
-- Analiza bezpieczeństwa kodu przed wdrożeniem
-- Wykrywanie typowych błędów programistycznych
-- Egzekwowanie standardów kodowania w zespole
-- Refaktoryzacja i poprawa jakości istniejącego kodu
-- Identyfikacja niespójności w stylach i strukturze kodu (np. CSS, organizacja komponentów)
-- Edukacja programistów w zakresie dobrych praktyk
-- Weryfikacja poprawności napraw (porównywanie skanów przed/po)
+OpenGrep jest na LGPL-2.1. Ten pakiet tylko uruchamia osobny proces, którego sam nie dostarcza.
 
 ## Instalacja
 
-### Wymagania wstępne
+```bash
+npm install -g mcp-server-semgrep
+```
 
-- Node.js v18+
-- TypeScript (dla rozwoju)
+Albo z repozytorium:
 
-### Konfiguracja
-
-1. Sklonuj repozytorium:
 ```bash
 git clone https://github.com/vetcoders/mcp-server-semgrep.git
 cd mcp-server-semgrep
+npm ci
+npm run build
+node build/index.js
 ```
 
-2. Zainstaluj zależności:
-```bash
-pnpm install
-```
+Ta gałąź ma wersję `2.0.0`. npm nadal serwuje `1.0.1`, dopóki właściciel nie otaguje i nie opublikuje wydania. Opublikowane 1.0.1 nadal uruchamia `pip3 install semgrep`, gdy brakuje skanera, i przekazuje `SEMGREP_APP_TOKEN` jako `--oauth-token`. Zachowanie bez autoinstalacji i z tokenem tylko w środowisku, opisane na tej stronie, dotyczy 2.0.0. Do czasu publikacji 2.0.0 używaj instalacji z checkoutu. Szczegóły: [docs/PUBLISHING.md](docs/PUBLISHING.md). Listing na Smithery zwracał HTTP 404 (sprawdzone 2026-12-14), więc nie ma tu do niego linku.
 
-> **Uwaga**: Proces instalacji automatycznie sprawdzi dostępność Semgrep. Jeśli Semgrep nie zostanie znaleziony, otrzymasz instrukcje dotyczące jego instalacji.
-
-#### Kontrakt katalogów roboczych
-
-Serwer odczytuje i zapisuje pliki tylko wewnątrz jawnie dozwolonych katalogów roboczych.
-
-- Domyślnie dozwolonym katalogiem jest bieżący katalog procesu (`process.cwd()`).
-- Dla Claude Desktop, Smithery i innych launcherów, które nie uruchamiają serwera w katalogu projektu, ustaw `MCP_SERVER_SEMGREP_ALLOWED_ROOTS` na jedną lub więcej ścieżek absolutnych.
-- Dla wielu katalogów użyj separatora właściwego dla platformy: `:` na macOS/Linux, `;` na Windows.
-
-#### Opcje instalacji Semgrep
-
-Semgrep można zainstalować na kilka sposobów:
-
-- **PNPM (zalecane)**: Jest dodany jako opcjonalna zależność
-  ```bash
-  pnpm add -g semgrep
-  ```
-
-- **Python pip**:
-  ```bash
-  pip install semgrep
-  ```
-
-- **Homebrew** (macOS):
-  ```bash
-  brew install semgrep
-  ```
-
-- **Linux**:
-  ```bash
-  sudo apt-get install semgrep
-  # lub
-  curl -sSL https://install.semgrep.dev | sh
-  ```
-
-3. Zbuduj projekt:
-```bash
-pnpm run build
-```
-
-## Integracja z Claude Desktop
-
-Aby zintegrować MCP Server Semgrep z Claude Desktop:
-
-1. Zainstaluj Claude Desktop
-2. Zaktualizuj plik konfiguracyjny Claude Desktop (`claude_desktop_config.json`) i dodaj poniższy wpis. Zalecane jest dodanie `SEMGREP_APP_TOKEN` oraz `MCP_SERVER_SEMGREP_ALLOWED_ROOTS`:
+Przykład dla klienta stdio:
 
 ```json
 {
   "mcpServers": {
     "semgrep": {
       "command": "node",
-      "args": [
-        "/twoja_ścieżka/mcp-server-semgrep/build/index.js"
-      ],
+      "args": ["/absolutna/sciezka/do/mcp-server-semgrep/build/index.js"],
       "env": {
-        "SEMGREP_APP_TOKEN": "twój_token_semgrep",
-        "MCP_SERVER_SEMGREP_ALLOWED_ROOTS": "/Users/you/projects"
+        "MCP_SERVER_SEMGREP_ALLOWED_ROOTS": "/absolutna/sciezka/do/projektu"
       }
     }
   }
 }
 ```
 
-3. Uruchom Claude Desktop i zacznij zadawać pytania dotyczące analizy kodu.
+W wersji 2.0.0 `SEMGREP_APP_TOKEN`, jeśli go ustawisz, zostaje w środowisku. Serwer nie dokleja go do argumentów procesu. Semgrep czyta tę zmienną sam. Wartość jest wycinana z tekstu narzędzi i logów.
 
-## Przykłady użycia
+## Zakres plików
 
-### Skanowanie projektu
+Ścieżki muszą leżeć w `MCP_SERVER_SEMGREP_ALLOWED_ROOTS` (absolutne katalogi rozdzielone separatorem systemu). Bez tej zmiennej jedynym korzeniem jest katalog roboczy procesu. Symlink, którego realna ścieżka wychodzi poza te korzenie, jest odrzucany. Zapis używa `O_NOFOLLOW` na ostatnim składniku ścieżki (na Windows ten znacznik nie jest dostępny).
 
-```
-Mógłbyś przeskanować mój kod źródłowy w katalogu /projekty/moja-aplikacja pod kątem potencjalnych problemów bezpieczeństwa? Ten katalog jest już uwzględniony w MCP_SERVER_SEMGREP_ALLOWED_ROOTS.
-```
+## Narzędzia
 
-### Analiza spójności stylu
+Dotychczasowe:
 
-```
-Przeanalizuj wartości z-index w plikach CSS projektu i zidentyfikuj niespójności oraz potencjalne konflikty warstw.
-```
+| Narzędzie | Działanie |
+| --- | --- |
+| `scan_directory` | `semgrep` albo `opengrep` z `scan --json --metrics=off`. Opcjonalny `engine`. |
+| `list_rules` | Statyczna lista identyfikatorów rejestru. Bez sieci. |
+| `analyze_results` | Podsumowanie pliku JSON Semgrepa. |
+| `create_rule` | Zapis jednej reguły. Wzorzec i komunikat są cytowanymi skalarami YAML. |
+| `filter_results` | Filtrowanie. Wyrażenia regularne lecą w workerze z limitem czasu. |
+| `export_results` | Zapis `json`, `sarif` albo `text`. |
+| `compare_results` | Różnica dwóch plików JSON. |
 
-### Tworzenie niestandardowej reguły
+Nowe:
 
-```
-Stwórz regułę Semgrep, która wykrywa nieprawidłowe użycie funkcji sanitizujących dane wejściowe.
-```
+| Narzędzie | Działanie |
+| --- | --- |
+| `ingest_sarif` | Semgrep JSON albo SARIF 2.1 do jednej listy findingów. Podaj dokładnie jedno z `results_file` albo `document`. |
+| `enrich_findings` | Blast radius Loctree dla ścieżek findingów. Podaj dokładnie jedno z `findings` albo `findings_file` oraz `root`. Brak Loctree nie przerywa odpowiedzi: dostajesz findingi i powód braku danych o wpływie. |
 
-### Filtrowanie wyników
+Domyślny silnik to `semgrep`. `opengrep` włączysz polem `engine` albo `MCP_SAST_ENGINE`. `MCP_SAST_BIN` musi być absolutną ścieżką, a nazwa pliku musi być nazwą wybranego silnika. `MCP_SAST_TIMEOUT_MS` ogranicza timeout skanu do zakresu 1–600 s (domyślnie 120 s). `LOCTREE_BIN` to opcjonalna absolutna ścieżka do `loct` albo `loctree`.
 
-```
-Pokaż mi tylko wyniki skanowania dotyczące podatności na wstrzykiwanie SQL.
-```
+## Paczka dla agenta
 
-### Identyfikacja problematycznych wzorców
+Katalog `agent/` jest opcjonalny. Klonowanie repozytorium niczego samo nie uruchamia.
 
-```
-Znajdź w kodzie wszystkie "magic numbers" i zaproponuj zastąpienie ich nazwanymi stałymi.
-```
-
-## Tworzenie własnych reguł
-
-Możesz tworzyć własne reguły dla specyficznych potrzeb Twojego projektu. Oto przykłady reguł, które możesz stworzyć:
-
-### Reguła wykrywająca niespójne z-indeksy:
-
-```yaml
-rules:
-  - id: inconsistent-z-index
-    pattern: z-index: $Z
-    message: "Z-index $Z może nie być zgodny z systemem warstwowym projektu"
-    languages: [css, scss]
-    severity: WARNING
-```
-
-### Reguła wykrywająca przestarzałe importy:
-
-```yaml
-rules:
-  - id: deprecated-import
-    pattern: import $X from 'stara-biblioteka'
-    message: "Używasz przestarzałej biblioteki. Rozważ użycie 'nowa-biblioteka'"
-    languages: [javascript, typescript]
-    severity: WARNING
-```
+- `agent/skills/security-findings/SKILL.md` opisuje skan, SARIF i blast radius.
+- `agent/hooks/post-edit-scan.mjs` skanuje zmieniony plik regułami z `agent/hooks/rules.yml`. Podłączasz to sam. Patrz `agent/hooks/README.md`.
 
 ## Rozwój
 
-### Testy
-
 ```bash
-pnpm test
+npm ci
+npm run lint
+npm run typecheck
+npm test
+npm run test:coverage
+npm run audit:high
 ```
 
-### Struktura projektu
+Progi pokrycia w `vitest.config.ts`: linie 80, instrukcje 80, funkcje 75, gałęzie 70.
 
-```
-├── src/
-│   └── index.ts          # Główny punkt wejścia i wszystkie implementacje handlerów
-├── scripts/
-│   └── check-semgrep.js  # Helper do wykrywania i instalacji Semgrep
-├── build/                # Skompilowany JavaScript (po zbudowaniu)
-└── tests/                # Testy jednostkowe
-```
+CI na pull requestach odpala to na Node 22, 24 i 26 oraz CodeQL, Semgrep/OpenGrep, dependency review i gitleaks. OpenSSF Scorecard jest zaplanowany na `main` i nie chodzi na pull requestach. Odznak tych bramek nie ma w README, dopóki nie przejdą na domyślnej gałęzi.
 
-## Dalsza dokumentacja
+## Bezpieczeństwo
 
-Szczegółowe informacje dotyczące używania narzędzia znajdziesz w:
-- [USAGE.md](USAGE.md) - Szczegółowa instrukcja użytkowania
-- [README.md](README.md) - Dokumentacja w języku angielskim
-- [examples/](examples/) - Przykładowe zabawne i praktyczne reguły Semgrep - "Galeria Horrorów Kodu"
+Zgłoszenia: [SECURITY.md](SECURITY.md). Wydanie 1.0.1 naprawiło wstrzykiwanie poleceń przez powłokę. Dalsze poprawki wchodzą w 2.0.0; patrz [CHANGELOG.md](CHANGELOG.md). Dopóki ta wersja nie jest opublikowana, nie ma ich w tarballu 1.0.1.
 
 ## Licencja
 
-Ten projekt jest licencjonowany na warunkach licencji MIT - zobacz plik [LICENSE](LICENSE) dla szczegółów.
+MIT. Patrz [LICENSE](LICENSE).
 
-## Rozwijany przez
-
-[vetcoders](https://github.com/vetcoders)
-
-🤖 Rozwijany z pomocą [Claude Code](https://claude.ai/code) i [MCP Tools](https://modelcontextprotocol.io)
+Osobno zainstalowane Loctree zostaje na BUSL-1.1. Osobno zainstalowany OpenGrep zostaje na LGPL-2.1. Semgrep pozostaje osobnym produktem firmy Semgrep, Inc.
 
 ## Podziękowania
 
-- [stefanskiasan](https://github.com/stefanskiasan) za oryginalną inspirację
-- [Anthropic](https://www.anthropic.com/) za Claude i protokół MCP
-- [Semgrep](https://semgrep.dev/) za ich świetne narzędzie do analizy statycznej
+- [stefanskiasan/semgrep-mcp-server](https://github.com/stefanskiasan/semgrep-mcp-server) za pierwotny pomysł
+- BruceJin za zgłoszenie CWE-78 naprawione w 1.0.1
+- [Semgrep](https://semgrep.dev/) za skaner, do którego ten serwer się odwołuje
+
+---
+
+Niezależny serwer MCP open source. Brak powiązań z Semgrep, Inc.
+
+Vibecrafted with AI Agents by Vetcoders © 2024–2026 LibraxisAI

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import path from 'path';
-import { mkdtempSync, mkdirSync, realpathSync, rmSync } from 'fs';
+import { mkdtempSync, mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'fs';
 import { writeFile, unlink } from 'fs/promises';
 import { tmpdir } from 'os';
 import {
@@ -67,6 +67,11 @@ describe('validateAbsolutePath', () => {
     expect(() => validateAbsolutePath(evil, 'p')).toThrow(McpError);
   });
 
+  it('accepts a child whose name starts with two dots', () => {
+    const safe = path.join(BASE_ALLOWED_PATH, '..cache', 'x.ts');
+    expect(validateAbsolutePath(safe, 'p')).toBe(path.normalize(safe));
+  });
+
   it('uses configured workspace roots instead of the package directory', () => {
     const workspaceRoot = mkdtempSync(path.join(tmpdir(), 'semgrep-root-'));
     mkdirSync(path.join(workspaceRoot, 'src'), { recursive: true });
@@ -114,6 +119,30 @@ describe('validateAbsolutePath', () => {
 
   it('config: rejects malformed registry references', () => {
     expect(() => validateAbsolutePath('p/security with spaces', 'config')).toThrow(McpError);
+  });
+
+  it('config: rejects registry ids that contain dot-dot segments', () => {
+    expect(() => validateAbsolutePath('p/../../etc/passwd', 'config')).toThrow(McpError);
+    expect(() => validateAbsolutePath('r/foo/../bar', 'config')).toThrow(McpError);
+    expect(() => validateAbsolutePath('p/foo/../../etc', 'config')).toThrow(McpError);
+  });
+
+  it('rejects a symlink whose target is outside the allowed root', () => {
+    const workspaceRoot = mkdtempSync(path.join(tmpdir(), 'semgrep-link-'));
+    const outsideRoot = mkdtempSync(path.join(tmpdir(), 'semgrep-outside-'));
+    const outsideFile = path.join(outsideRoot, 'secret');
+    const linkPath = path.join(workspaceRoot, 'secret-link');
+    writeFileSync(outsideFile, 'secret');
+    symlinkSync(outsideFile, linkPath);
+
+    try {
+      withAllowedRootsEnv([workspaceRoot], () => {
+        expect(() => validateAbsolutePath(linkPath, 'path')).toThrow(/allowed workspace root/);
+      });
+    } finally {
+      rmSync(workspaceRoot, { recursive: true, force: true });
+      rmSync(outsideRoot, { recursive: true, force: true });
+    }
   });
 });
 
