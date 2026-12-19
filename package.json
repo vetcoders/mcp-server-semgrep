@@ -64,7 +64,7 @@
     "@typescript-eslint/eslint-plugin": "^8.75.0",
     "@typescript-eslint/parser": "^8.75.0",
     "@vitest/coverage-v8": "^5.1.2",
-    "eslint": "^9.39.5",
+    "eslint": "^10.17.0",
     "typescript": "^5.9.3",
     "vitest": "^5.1.2"
   },
