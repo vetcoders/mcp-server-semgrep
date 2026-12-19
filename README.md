@@ -1,10 +1,26 @@
-# MCP Server Semgrep
+<p align="center">
+  <img src="logo.svg" alt="mcp-server-semgrep — independent open-source MCP server. Not affiliated with Semgrep, Inc." width="640" />
+</p>
 
-[![mcp-server-semgrep MCP server](https://glama.ai/mcp/servers/VetCoders/mcp-server-semgrep/badges/card.svg)](https://glama.ai/mcp/servers/VetCoders/mcp-server-semgrep)
+<h1 align="center">MCP Server Semgrep</h1>
 
-Local [Model Context Protocol](https://modelcontextprotocol.io) server that runs a Semgrep or OpenGrep CLI you already installed, reads Semgrep JSON or SARIF, and can attach blast-radius context from the Loctree CLI when that binary is present.
+<p align="center">
+  Local Semgrep or OpenGrep scans, SARIF ingest, and optional Loctree blast-radius enrichment.
+</p>
 
-This is not the official Semgrep MCP server from Semgrep, Inc. The package does not install a scanner, does not phone home, and does not vendor Semgrep, OpenGrep, or Loctree.
+<p align="center">
+  <a href="https://www.npmjs.com/package/mcp-server-semgrep"><img alt="npm version" src="https://img.shields.io/npm/v/mcp-server-semgrep?style=flat-square&labelColor=111111&color=1f1f1f" /></a>
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/npm/l/mcp-server-semgrep?style=flat-square&labelColor=111111&color=1f1f1f" /></a>
+  <a href="package.json"><img alt="Node.js 22 or newer" src="https://img.shields.io/node/v/mcp-server-semgrep?style=flat-square&labelColor=111111&color=1f1f1f" /></a>
+  <a href="https://modelcontextprotocol.io"><img alt="Model Context Protocol" src="https://img.shields.io/badge/MCP-stdio-1f1f1f?style=flat-square&labelColor=111111" /></a>
+  <a href="https://glama.ai/mcp/servers/VetCoders/mcp-server-semgrep"><img alt="mcp-server-semgrep on Glama" src="https://glama.ai/mcp/servers/VetCoders/mcp-server-semgrep/badges/card.svg" /></a>
+</p>
+
+Independent open-source MCP server. Not affiliated with Semgrep, Inc.
+
+Local [Model Context Protocol](https://modelcontextprotocol.io) server for version **2.0.0**. It runs a Semgrep or OpenGrep CLI you already installed, reads Semgrep JSON or SARIF, and can attach blast-radius context from the Loctree CLI when that binary is present.
+
+The package does not install a scanner, does not phone home, and does not vendor Semgrep, OpenGrep, or Loctree.
 
 ## Requirements
 
@@ -30,7 +46,7 @@ npm run build
 node build/index.js
 ```
 
-The published package on npm is still 1.0.1 until the owner tags a new release. See [docs/PUBLISHING.md](docs/PUBLISHING.md). The Smithery listing for this server returned HTTP 404 on 2026-12-14, so this README does not link to it.
+This branch is version `2.0.0`. npm still serves `1.0.1` until the owner tags and publishes. See [docs/PUBLISHING.md](docs/PUBLISHING.md). The Smithery listing for this server returned HTTP 404 on 2026-12-14, so this README does not link to it.
 
 Claude Desktop, or any other stdio MCP client:
 
@@ -101,7 +117,7 @@ CI on pull requests runs that matrix on Node 22, 24, and 26, plus CodeQL, Semgre
 
 ## Security
 
-Report vulnerabilities as described in [SECURITY.md](SECURITY.md). The 1.0.1 release fixed shell-string command injection. Further fixes are in [CHANGELOG.md](CHANGELOG.md) under Unreleased and are not in the 1.0.1 tarball.
+Report vulnerabilities as described in [SECURITY.md](SECURITY.md). The 1.0.1 release fixed shell-string command injection. Further fixes ship in 2.0.0; see [CHANGELOG.md](CHANGELOG.md). Until that version is published, they are not in the 1.0.1 tarball.
 
 ## License
 
@@ -114,3 +130,9 @@ Loctree, when you install it separately, remains BUSL-1.1. OpenGrep, when you in
 - [stefanskiasan/semgrep-mcp-server](https://github.com/stefanskiasan/semgrep-mcp-server) for the original idea
 - BruceJin for the CWE-78 report fixed in 1.0.1
 - [Semgrep](https://semgrep.dev/) for the scanner this server shells out to
+
+---
+
+Independent open-source MCP server. Not affiliated with Semgrep, Inc.
+
+Vibecrafted with AI Agents by Vetcoders © 2024–2026 LibraxisAI

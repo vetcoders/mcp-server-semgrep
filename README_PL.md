@@ -1,10 +1,26 @@
-# MCP Server Semgrep
+<p align="center">
+  <img src="logo.svg" alt="mcp-server-semgrep — niezależny serwer MCP open source. Brak powiązań z Semgrep, Inc." width="640" />
+</p>
 
-[![mcp-server-semgrep MCP server](https://glama.ai/mcp/servers/VetCoders/mcp-server-semgrep/badges/card.svg)](https://glama.ai/mcp/servers/VetCoders/mcp-server-semgrep)
+<h1 align="center">MCP Server Semgrep</h1>
 
-Lokalny serwer [Model Context Protocol](https://modelcontextprotocol.io), który uruchamia zainstalowane przez Ciebie CLI Semgrep albo OpenGrep, czyta JSON Semgrepa lub SARIF i może dodać kontekst blast radius z CLI Loctree, jeśli ten program jest dostępny.
+<p align="center">
+  Lokalne skany Semgrep albo OpenGrep, wczytywanie SARIF i opcjonalne wzbogacanie o blast radius z Loctree.
+</p>
 
-To nie jest oficjalny serwer MCP firmy Semgrep, Inc. Pakiet nie instaluje skanera, nie wysyła telemetrii i nie zawiera kodu Semgrepa, OpenGrepa ani Loctree.
+<p align="center">
+  <a href="https://www.npmjs.com/package/mcp-server-semgrep"><img alt="wersja npm" src="https://img.shields.io/npm/v/mcp-server-semgrep?style=flat-square&labelColor=111111&color=1f1f1f" /></a>
+  <a href="LICENSE"><img alt="licencja MIT" src="https://img.shields.io/npm/l/mcp-server-semgrep?style=flat-square&labelColor=111111&color=1f1f1f" /></a>
+  <a href="package.json"><img alt="Node.js 22 albo nowszy" src="https://img.shields.io/node/v/mcp-server-semgrep?style=flat-square&labelColor=111111&color=1f1f1f" /></a>
+  <a href="https://modelcontextprotocol.io"><img alt="Model Context Protocol" src="https://img.shields.io/badge/MCP-stdio-1f1f1f?style=flat-square&labelColor=111111" /></a>
+  <a href="https://glama.ai/mcp/servers/VetCoders/mcp-server-semgrep"><img alt="mcp-server-semgrep na Glama" src="https://glama.ai/mcp/servers/VetCoders/mcp-server-semgrep/badges/card.svg" /></a>
+</p>
+
+Niezależny serwer MCP open source. Brak powiązań z Semgrep, Inc.
+
+Lokalny serwer [Model Context Protocol](https://modelcontextprotocol.io) w wersji **2.0.0**. Uruchamia zainstalowane przez Ciebie CLI Semgrep albo OpenGrep, czyta JSON Semgrepa lub SARIF i może dodać kontekst blast radius z CLI Loctree, jeśli ten program jest dostępny.
+
+Pakiet nie instaluje skanera, nie wysyła telemetrii i nie zawiera kodu Semgrepa, OpenGrepa ani Loctree.
 
 ## Wymagania
 
@@ -30,7 +46,7 @@ npm run build
 node build/index.js
 ```
 
-Opublikowana wersja na npm to wciąż 1.0.1, dopóki właściciel nie otaguje nowego wydania. Szczegóły: [docs/PUBLISHING.md](docs/PUBLISHING.md). Listing na Smithery zwracał HTTP 404 (sprawdzone 2026-12-14), więc nie ma tu do niego linku.
+Ta gałąź ma wersję `2.0.0`. npm nadal serwuje `1.0.1`, dopóki właściciel nie otaguje i nie opublikuje wydania. Szczegóły: [docs/PUBLISHING.md](docs/PUBLISHING.md). Listing na Smithery zwracał HTTP 404 (sprawdzone 2026-12-14), więc nie ma tu do niego linku.
 
 Przykład dla klienta stdio:
 
@@ -101,16 +117,22 @@ CI na pull requestach odpala to na Node 22, 24 i 26 oraz CodeQL, Semgrep/OpenGre
 
 ## Bezpieczeństwo
 
-Zgłoszenia: [SECURITY.md](SECURITY.md). Wydanie 1.0.1 naprawiło wstrzykiwanie poleceń przez powłokę. Dalsze poprawki są w [CHANGELOG.md](CHANGELOG.md) w sekcji Unreleased i nie ma ich w tarballu 1.0.1.
+Zgłoszenia: [SECURITY.md](SECURITY.md). Wydanie 1.0.1 naprawiło wstrzykiwanie poleceń przez powłokę. Dalsze poprawki wchodzą w 2.0.0; patrz [CHANGELOG.md](CHANGELOG.md). Dopóki ta wersja nie jest opublikowana, nie ma ich w tarballu 1.0.1.
 
 ## Licencja
 
 MIT. Patrz [LICENSE](LICENSE).
 
-Osobno zainstalowane Loctree zostaje na BUSL-1.1. Osobno zainstalowany OpenGrep zostaje na LGPL-2.1.
+Osobno zainstalowane Loctree zostaje na BUSL-1.1. Osobno zainstalowany OpenGrep zostaje na LGPL-2.1. Semgrep pozostaje osobnym produktem firmy Semgrep, Inc.
 
 ## Podziękowania
 
 - [stefanskiasan/semgrep-mcp-server](https://github.com/stefanskiasan/semgrep-mcp-server) za pierwotny pomysł
 - BruceJin za zgłoszenie CWE-78 naprawione w 1.0.1
 - [Semgrep](https://semgrep.dev/) za skaner, do którego ten serwer się odwołuje
+
+---
+
+Niezależny serwer MCP open source. Brak powiązań z Semgrep, Inc.
+
+Vibecrafted with AI Agents by Vetcoders © 2024–2026 LibraxisAI
