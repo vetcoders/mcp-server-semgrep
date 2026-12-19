@@ -20,7 +20,7 @@ Niezależny serwer MCP open source. Brak powiązań z Semgrep, Inc.
 
 Lokalny serwer [Model Context Protocol](https://modelcontextprotocol.io) w wersji **2.0.0**. Uruchamia zainstalowane przez Ciebie CLI Semgrep albo OpenGrep, czyta JSON Semgrepa lub SARIF i może dodać kontekst blast radius z CLI Loctree, jeśli ten program jest dostępny.
 
-Pakiet nie instaluje skanera, nie wysyła telemetrii i nie zawiera kodu Semgrepa, OpenGrepa ani Loctree.
+W wersji 2.0.0 pakiet nie instaluje skanera, nie wysyła telemetrii i nie zawiera kodu Semgrepa, OpenGrepa ani Loctree.
 
 ## Wymagania
 
@@ -46,7 +46,7 @@ npm run build
 node build/index.js
 ```
 
-Ta gałąź ma wersję `2.0.0`. npm nadal serwuje `1.0.1`, dopóki właściciel nie otaguje i nie opublikuje wydania. Szczegóły: [docs/PUBLISHING.md](docs/PUBLISHING.md). Listing na Smithery zwracał HTTP 404 (sprawdzone 2026-12-14), więc nie ma tu do niego linku.
+Ta gałąź ma wersję `2.0.0`. npm nadal serwuje `1.0.1`, dopóki właściciel nie otaguje i nie opublikuje wydania. Opublikowane 1.0.1 nadal uruchamia `pip3 install semgrep`, gdy brakuje skanera, i przekazuje `SEMGREP_APP_TOKEN` jako `--oauth-token`. Zachowanie bez autoinstalacji i z tokenem tylko w środowisku, opisane na tej stronie, dotyczy 2.0.0. Do czasu publikacji 2.0.0 używaj instalacji z checkoutu. Szczegóły: [docs/PUBLISHING.md](docs/PUBLISHING.md). Listing na Smithery zwracał HTTP 404 (sprawdzone 2026-12-14), więc nie ma tu do niego linku.
 
 Przykład dla klienta stdio:
 
@@ -64,7 +64,7 @@ Przykład dla klienta stdio:
 }
 ```
 
-`SEMGREP_APP_TOKEN`, jeśli go ustawisz, zostaje w środowisku. Serwer nie dokleja go do argumentów procesu. Semgrep czyta tę zmienną sam. Wartość jest wycinana z tekstu narzędzi i logów.
+W wersji 2.0.0 `SEMGREP_APP_TOKEN`, jeśli go ustawisz, zostaje w środowisku. Serwer nie dokleja go do argumentów procesu. Semgrep czyta tę zmienną sam. Wartość jest wycinana z tekstu narzędzi i logów.
 
 ## Zakres plików
 

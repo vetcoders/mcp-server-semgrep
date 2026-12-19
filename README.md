@@ -20,7 +20,7 @@ Independent open-source MCP server. Not affiliated with Semgrep, Inc.
 
 Local [Model Context Protocol](https://modelcontextprotocol.io) server for version **2.0.0**. It runs a Semgrep or OpenGrep CLI you already installed, reads Semgrep JSON or SARIF, and can attach blast-radius context from the Loctree CLI when that binary is present.
 
-The package does not install a scanner, does not phone home, and does not vendor Semgrep, OpenGrep, or Loctree.
+In 2.0.0 the package does not install a scanner, does not phone home, and does not vendor Semgrep, OpenGrep, or Loctree.
 
 ## Requirements
 
@@ -46,7 +46,7 @@ npm run build
 node build/index.js
 ```
 
-This branch is version `2.0.0`. npm still serves `1.0.1` until the owner tags and publishes. See [docs/PUBLISHING.md](docs/PUBLISHING.md). The Smithery listing for this server returned HTTP 404 on 2026-12-14, so this README does not link to it.
+This branch is version `2.0.0`. npm still serves `1.0.1` until the owner tags and publishes. Published 1.0.1 still runs `pip3 install semgrep` when the scanner is missing and passes `SEMGREP_APP_TOKEN` as `--oauth-token`. The no-install and environment-only token behavior on this page is 2.0.0. Use the checkout install until 2.0.0 is published. See [docs/PUBLISHING.md](docs/PUBLISHING.md). The Smithery listing for this server returned HTTP 404 on 2026-12-14, so this README does not link to it.
 
 Claude Desktop, or any other stdio MCP client:
 
@@ -64,7 +64,7 @@ Claude Desktop, or any other stdio MCP client:
 }
 ```
 
-`SEMGREP_APP_TOKEN` stays in the environment if you set it. The server does not put it on the scanner command line. Semgrep reads the variable itself. The server redacts the value from tool text and logs.
+In 2.0.0, `SEMGREP_APP_TOKEN` stays in the environment if you set it. The server does not put it on the scanner command line. Semgrep reads the variable itself. The server redacts the value from tool text and logs.
 
 ## What it can touch
 
