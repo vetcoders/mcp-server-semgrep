@@ -7,7 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-These changes are on the security-pivot branch. They are not in the published 1.0.1 package. The version number is unchanged until the owner picks the next release. `engines.node` is now `>=22`, and the server no longer installs a scanner, so the next release is a breaking change.
+## [2.0.0] - 2026-12-19
+
+Breaking release from 1.0.1. `engines.node` is now `>=22`, and the server no longer installs a scanner. Independent open-source MCP server. Not affiliated with Semgrep, Inc.
 
 ### Security
 
@@ -33,6 +35,11 @@ These changes are on the security-pivot branch. They are not in the published 1.
 - Opt-in `agent/` skill and post-edit hook.
 - CI: Node 22/24/26, typecheck, lint, coverage, `npm audit --audit-level=high`, CodeQL, Semgrep/OpenGrep SARIF, dependency review, gitleaks, OpenSSF Scorecard, Dependabot, CODEOWNERS, and a PR template.
 - `release.yml` publishes with npm OIDC trusted publishing (`--provenance`, no `NPM_TOKEN`). It runs only on a tag push or a manual dispatch.
+
+### Changed
+
+- Bumped version to `2.0.0`.
+- Package description, README, and logo now describe the hardened Semgrep/OpenGrep MCP server, SARIF ingest, and optional Loctree enrichment. Independent open-source MCP server. Not affiliated with Semgrep, Inc.
 
 ## [1.0.1] - 2026-04-18
 

@@ -4,7 +4,8 @@
 
 | Version | Status |
 | --- | --- |
-| 1.0.1 | Latest published release. It removed shell-string command execution (CWE-78). The further fixes listed under Unreleased in CHANGELOG.md are not in that tarball. |
+| 2.0.0 | Current version on this branch. Hardened scanner invocation, SARIF ingest, and optional Loctree blast-radius enrichment. Publish happens only after the owner tags. |
+| 1.0.1 | Last published 1.x release. It removed shell-string command execution (CWE-78). The 2.0.0 fixes in CHANGELOG.md are not in that tarball. |
 | 1.0.0 | Vulnerable. Do not use. |
 | < 1.0.0 | Unsupported. |
 

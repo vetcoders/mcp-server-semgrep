@@ -61,4 +61,9 @@ describe('release scripts', () => {
     const changelog = readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8');
     expect(changelog).toMatch(/^## \[1\.0\.1\]/m);
   });
+
+  it('the repository changelog documents 2.0.0', () => {
+    const changelog = readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8');
+    expect(changelog).toMatch(/^## \[2\.0\.0\]/m);
+  });
 });

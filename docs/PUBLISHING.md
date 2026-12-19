@@ -49,10 +49,10 @@ The publish job waits on that environment. The verify, gate, and pack jobs do no
 
 ## Version and changelog
 
-The published version stays at `1.0.1` in this branch. `1.0.1` is already on npm, so a `v1.0.1` tag would pass the checks and then skip `npm publish`. The unreleased work raises `engines.node` to `>=22` and stops installing Semgrep with pip. Those are breaking changes. The owner chooses the next version (`2.0.0` matches that break; `1.1.0` does not). Before tagging:
+This branch sets the package version to `2.0.0`. `1.0.1` is already on npm, so a `v1.0.1` tag would pass the checks and then skip `npm publish`. The 2.0.0 work raises `engines.node` to `>=22` and stops installing Semgrep with pip. Those are breaking changes. `package.json` `version` and `SERVER_VERSION` in `src/version.ts` are both `2.0.0`, and the matching notes live in `## [2.0.0]` in `CHANGELOG.md`. Before tagging:
 
-1. Set `package.json` `version` and `SERVER_VERSION` in `src/handlers.ts` to the same value.
-2. Move the notes that belong in the release out of `## [Unreleased]` and into a new `## [X.Y.Z]` section. Adding the version heading above Unreleased is not enough: the release notes job copies only the version section, and Unreleased is not a release.
+1. Confirm `package.json` `version`, `SERVER_VERSION`, and the `## [X.Y.Z]` changelog heading are the same value.
+2. Keep release notes in the version section. Adding the version heading above Unreleased is not enough: the release notes job copies only the version section, and Unreleased is not a release.
 3. Push the tag `vX.Y.Z` from the commit that contains those changes, or run the workflow manually with that tag. The manual ref is `refs/tags/<tag>`, and later jobs check out that tag's commit, not a branch of the same name.
 
 This document does not tag, release, or publish.
