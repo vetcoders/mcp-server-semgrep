@@ -362,7 +362,7 @@ export async function scanChangedFiles(options = {}) {
           appendLine('(additional findings omitted; limit 50)', lines, lineState);
           break;
         }
-        let row = `${f.severity} ${f.check_id} ${f.path}:${f.line} ${f.message}`.trim();
+        let row = redactSecrets(`${f.severity} ${f.check_id} ${f.path}:${f.line} ${f.message}`.trim());
         if (row.length > 4000) {
           row = `${row.slice(0, 4000)}…`;
         }

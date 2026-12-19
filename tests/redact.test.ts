@@ -22,4 +22,20 @@ describe('redactSecrets', () => {
     expect(parsed.flag).toBe('--oauth-token [REDACTED]');
     expect(redacted).not.toContain('example-token-value');
   });
+
+  it('redacts quoted token values in raw text and JSON', () => {
+    const raw = 'SEMGREP_APP_TOKEN="quoted-secret-value" --oauth-token "quoted-secret-value"';
+    const redacted = redactSecrets(raw, {});
+    expect(redacted).toBe('SEMGREP_APP_TOKEN="[REDACTED]" --oauth-token "[REDACTED]"');
+
+    const json = JSON.stringify({
+      message: 'SEMGREP_APP_TOKEN="quoted-secret-value"',
+      flag: '--oauth-token "quoted-secret-value"',
+    });
+    const redactedJson = redactSecrets(json, {});
+    const parsed = JSON.parse(redactedJson) as { message: string; flag: string };
+    expect(parsed.message).toBe('SEMGREP_APP_TOKEN="[REDACTED]"');
+    expect(parsed.flag).toBe('--oauth-token "[REDACTED]"');
+    expect(redactedJson).not.toContain('quoted-secret-value');
+  });
 });

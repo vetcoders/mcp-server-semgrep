@@ -198,6 +198,80 @@ describe('queryBlastRadius', () => {
     }
   }, 20000);
 
+  it('keeps a UTF-8 consumer path intact across the MCP stdout stream', async () => {
+    const directory = mkdtempSync(path.join(tmpdir(), 'loct-utf8-'));
+    const binary = path.join(directory, 'loct');
+    writeFileSync(binary, [
+      '#!/usr/bin/env node',
+      'if (process.argv[2] === "impact") { process.stderr.write("no snapshot\\n"); process.exit(1); }',
+      'let buf = "";',
+      'process.stdin.on("data", (chunk) => {',
+      '  buf += chunk.toString();',
+      '  let nl = buf.indexOf("\\n");',
+      '  while (nl >= 0) {',
+      '    const line = buf.slice(0, nl);',
+      '    buf = buf.slice(nl + 1);',
+      '    nl = buf.indexOf("\\n");',
+      '    if (!line.trim()) continue;',
+      '    const msg = JSON.parse(line);',
+      '    if (msg.method === "initialize") {',
+      '      process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: { protocolVersion: "2024-11-05", capabilities: {}, serverInfo: { name: "loct", version: "0" } } }) + "\\n");',
+      '    } else if (msg.method === "tools/list") {',
+      '      process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: { tools: [{ name: "impact" }] } }) + "\\n");',
+      '    } else if (msg.method === "tools/call") {',
+      '      const body = JSON.stringify({ direct_consumers: ["src/café.ts"], transitive_consumers: 0 });',
+      '      const payload = JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: { content: [{ type: "text", text: body }] } }) + "\\n";',
+      '      const bytes = Buffer.from(payload, "utf8");',
+      '      const split = bytes.indexOf(Buffer.from("é", "utf8")) + 1;',
+      '      process.stdout.write(bytes.subarray(0, split));',
+      '      process.stdout.write(bytes.subarray(split));',
+      '    }',
+      '  }',
+      '});',
+      '',
+    ].join('\n'));
+    chmodSync(binary, 0o755);
+    const root = mkdtempSync(path.join(tmpdir(), 'loct-root-'));
+    try {
+      const result = await queryBlastRadius({
+        target: 'src/app.ts',
+        root,
+        resolveBinary: () => binary,
+      });
+      expect(result.available).toBe(true);
+      expect(result.directDependents).toEqual(['src/café.ts']);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, 20000);
+
+  it('does not crash when the Loctree MCP child closes stdin', async () => {
+    const directory = mkdtempSync(path.join(tmpdir(), 'loct-epipe-'));
+    const binary = path.join(directory, 'loct');
+    writeFileSync(binary, [
+      '#!/usr/bin/env node',
+      'if (process.argv[2] === "impact") { process.stderr.write("no snapshot\\n"); process.exit(1); }',
+      'process.stdin.on("data", () => {',
+      '  process.stdin.destroy();',
+      '});',
+      '',
+    ].join('\n'));
+    chmodSync(binary, 0o755);
+    const root = mkdtempSync(path.join(tmpdir(), 'loct-root-'));
+    try {
+      const result = await queryBlastRadius({
+        target: 'src/app.ts',
+        root,
+        resolveBinary: () => binary,
+      });
+      expect(result.available).toBe(false);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, 20000);
+
   it('turns a runner failure into an unavailable result', async () => {
     const run: CommandRunner = async () => {
       throw new Error('boom');

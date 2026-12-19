@@ -81,6 +81,39 @@ describe('scanChangedFiles', () => {
     expect(exitCode).toBe(2);
   });
 
+  it('redacts a token before truncating a long finding row', async () => {
+    const token = 'super-secret-token-value';
+    const previous = process.env.SEMGREP_APP_TOKEN;
+    process.env.SEMGREP_APP_TOKEN = token;
+    const prefix = 'x'.repeat(3980);
+    try {
+      const { output } = await scanChangedFiles({
+        inputs: { files: ['src/index.ts'], source: 'argv' },
+        cwd: process.cwd(),
+        strict: false,
+        engine: '/fake/semgrep',
+        loctreeEnabled: false,
+        scanRunner: async () => JSON.stringify({
+          results: [{
+            check_id: 'rule',
+            path: 'a.ts',
+            start: { line: 1 },
+            extra: { severity: 'ERROR', message: `${prefix}${token}` },
+          }],
+        }),
+      });
+      expect(output).not.toContain(token);
+      expect(output).not.toContain(token.slice(0, 12));
+      expect(output).toMatch(/\[R/);
+    } finally {
+      if (previous === undefined) {
+        delete process.env.SEMGREP_APP_TOKEN;
+      } else {
+        process.env.SEMGREP_APP_TOKEN = previous;
+      }
+    }
+  });
+
   it('does not scan paths outside cwd via injected runner', async () => {
     const scanned: string[] = [];
     const { output, findingCount } = await scanChangedFiles({

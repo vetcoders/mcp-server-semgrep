@@ -299,9 +299,11 @@ async function queryViaMcp(bin: string, target: string, root: string, depth: num
     const timer = setTimeout(() => finish(null), MCP_TIMEOUT_MS);
     child.on('error', () => finish(null));
     child.on('close', () => finish(null));
+    child.stdin?.on('error', () => finish(null));
     child.stderr?.resume();
-    child.stdout?.on('data', (chunk: Buffer | string) => {
-      buffer += chunk.toString();
+    child.stdout?.setEncoding('utf8');
+    child.stdout?.on('data', (chunk: string) => {
+      buffer += chunk;
       if (buffer.length > 1_048_576) {
         finish(null);
         return;
