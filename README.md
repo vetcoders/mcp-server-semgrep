@@ -13,6 +13,8 @@
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/npm/l/mcp-server-semgrep?style=flat-square&labelColor=111111&color=1f1f1f" /></a>
   <a href="package.json"><img alt="Node.js 22 or newer" src="https://img.shields.io/node/v/mcp-server-semgrep?style=flat-square&labelColor=111111&color=1f1f1f" /></a>
   <a href="https://modelcontextprotocol.io"><img alt="Model Context Protocol" src="https://img.shields.io/badge/MCP-stdio-1f1f1f?style=flat-square&labelColor=111111" /></a>
+  <a href="https://github.com/vetcoders/mcp-server-semgrep/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/vetcoders/mcp-server-semgrep/ci.yml?branch=main&style=flat-square&label=CI&labelColor=111111" /></a>
+  <a href="https://github.com/vetcoders/mcp-server-semgrep/actions/workflows/semgrep.yml"><img alt="Semgrep" src="https://img.shields.io/github/actions/workflow/status/vetcoders/mcp-server-semgrep/semgrep.yml?branch=main&style=flat-square&label=Semgrep&labelColor=111111" /></a>
   <a href="https://glama.ai/mcp/servers/VetCoders/mcp-server-semgrep"><img alt="mcp-server-semgrep on Glama" src="https://glama.ai/mcp/servers/VetCoders/mcp-server-semgrep/badges/card.svg" /></a>
 </p>
 
@@ -46,7 +48,7 @@ npm run build
 node build/index.js
 ```
 
-This branch is version `2.0.0`. npm still serves `1.0.1` until the owner tags and publishes. Published 1.0.1 still runs `pip3 install semgrep` when the scanner is missing and passes `SEMGREP_APP_TOKEN` as `--oauth-token`. The no-install and environment-only token behavior on this page is 2.0.0. Use the checkout install until 2.0.0 is published. See [docs/PUBLISHING.md](docs/PUBLISHING.md). The Smithery listing for this server returned HTTP 404 on 2026-12-14, so this README does not link to it.
+Upgrading from `1.0.1`? Version `2.0.0` is a breaking release: it requires Node.js `>=22`, removes automatic `pip3 install semgrep`, and stops passing `SEMGREP_APP_TOKEN` via `--oauth-token` (Semgrep reads the environment variable directly). See [CHANGELOG.md](CHANGELOG.md) and [docs/PUBLISHING.md](docs/PUBLISHING.md). The Smithery listing for this server returned HTTP 404 on 2026-12-14, so this README does not link to it.
 
 Claude Desktop, or any other stdio MCP client:
 
@@ -113,11 +115,11 @@ npm run audit:high
 
 Coverage thresholds in `vitest.config.ts` are lines 80, statements 80, functions 75, branches 70.
 
-CI on pull requests runs that matrix on Node 22, 24, and 26, plus CodeQL, Semgrep/OpenGrep, dependency review, and gitleaks. OpenSSF Scorecard is scheduled on `main` and does not run on pull requests. Badges for those gates are omitted until they have run on the default branch.
+CI runs that matrix on Node 22, 24, and 26, plus CodeQL, Semgrep/OpenGrep, dependency review, and gitleaks. OpenSSF Scorecard runs on `main` and on schedule.
 
 ## Security
 
-Report vulnerabilities as described in [SECURITY.md](SECURITY.md). The 1.0.1 release fixed shell-string command injection. Further fixes ship in 2.0.0; see [CHANGELOG.md](CHANGELOG.md). Until that version is published, they are not in the 1.0.1 tarball.
+Report vulnerabilities as described in [SECURITY.md](SECURITY.md). Version `1.0.1` fixed shell-string command injection; full scanner hardening, path confinement, regex worker isolation, and OIDC provenance ship in `2.0.0` (see [CHANGELOG.md](CHANGELOG.md)).
 
 ## License
 

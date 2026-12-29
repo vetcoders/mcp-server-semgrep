@@ -4,8 +4,8 @@
 
 | Version | Status |
 | --- | --- |
-| 2.0.0 | Current version on this branch. Hardened scanner invocation, SARIF ingest, and optional Loctree blast-radius enrichment. Publish happens only after the owner tags. |
-| 1.0.1 | Last published 1.x release. It removed shell-string command execution (CWE-78). The 2.0.0 fixes in CHANGELOG.md are not in that tarball. |
+| 2.0.0 | Current supported release. Hardened scanner invocation, SARIF ingest, optional Loctree blast-radius enrichment, and npm OIDC provenance publishing. |
+| 1.0.1 | Previous 1.x release. Removed shell-string command execution (CWE-78). Superseded by 2.0.0; please upgrade. |
 | 1.0.0 | Vulnerable. Do not use. |
 | < 1.0.0 | Unsupported. |
 
@@ -32,7 +32,7 @@ Include what is wrong, how to reproduce it, the version, and a remediation if yo
 - Calls Loctree only as a separate `loct` / `loctree` process. Loctree is source-available (BUSL-1.1), not open source, and its code is not in this repository.
 - Does not vendor OpenGrep. OpenGrep is LGPL-2.1 and stays an external binary.
 
-The container image (`Dockerfile`) is `node:22.24.0-bookworm-slim`, installs `semgrep==1.161.0` into a venv, and runs as `USER node`. It does not pipe a downloaded script into a shell.
+The container image (`Dockerfile`) pins `node:22.24.0-bookworm-slim` by SHA-256 digest, installs `semgrep==1.161.0` into a venv, and runs as `USER node`. It does not pipe a downloaded script into a shell.
 
 ## Known limits
 

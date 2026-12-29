@@ -13,6 +13,8 @@
   <a href="LICENSE"><img alt="licencja MIT" src="https://img.shields.io/npm/l/mcp-server-semgrep?style=flat-square&labelColor=111111&color=1f1f1f" /></a>
   <a href="package.json"><img alt="Node.js 22 albo nowszy" src="https://img.shields.io/node/v/mcp-server-semgrep?style=flat-square&labelColor=111111&color=1f1f1f" /></a>
   <a href="https://modelcontextprotocol.io"><img alt="Model Context Protocol" src="https://img.shields.io/badge/MCP-stdio-1f1f1f?style=flat-square&labelColor=111111" /></a>
+  <a href="https://github.com/vetcoders/mcp-server-semgrep/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/vetcoders/mcp-server-semgrep/ci.yml?branch=main&style=flat-square&label=CI&labelColor=111111" /></a>
+  <a href="https://github.com/vetcoders/mcp-server-semgrep/actions/workflows/semgrep.yml"><img alt="Semgrep" src="https://img.shields.io/github/actions/workflow/status/vetcoders/mcp-server-semgrep/semgrep.yml?branch=main&style=flat-square&label=Semgrep&labelColor=111111" /></a>
   <a href="https://glama.ai/mcp/servers/VetCoders/mcp-server-semgrep"><img alt="mcp-server-semgrep na Glama" src="https://glama.ai/mcp/servers/VetCoders/mcp-server-semgrep/badges/card.svg" /></a>
 </p>
 
@@ -46,7 +48,7 @@ npm run build
 node build/index.js
 ```
 
-Ta gałąź ma wersję `2.0.0`. npm nadal serwuje `1.0.1`, dopóki właściciel nie otaguje i nie opublikuje wydania. Opublikowane 1.0.1 nadal uruchamia `pip3 install semgrep`, gdy brakuje skanera, i przekazuje `SEMGREP_APP_TOKEN` jako `--oauth-token`. Zachowanie bez autoinstalacji i z tokenem tylko w środowisku, opisane na tej stronie, dotyczy 2.0.0. Do czasu publikacji 2.0.0 używaj instalacji z checkoutu. Szczegóły: [docs/PUBLISHING.md](docs/PUBLISHING.md). Listing na Smithery zwracał HTTP 404 (sprawdzone 2026-12-14), więc nie ma tu do niego linku.
+Aktualizujesz z `1.0.1`? Wersja `2.0.0` wprowadza zmiany niekompatybilne wstecz: wymaga Node.js `>=22`, usuwa automatyczne `pip3 install semgrep` i nie przekazuje już `SEMGREP_APP_TOKEN` przez `--oauth-token` (Semgrep czyta zmienną środowiskową sam). Szczegóły: [CHANGELOG.md](CHANGELOG.md) i [docs/PUBLISHING.md](docs/PUBLISHING.md). Listing na Smithery zwracał HTTP 404 (sprawdzone 2026-12-14), więc nie ma tu do niego linku.
 
 Przykład dla klienta stdio:
 
@@ -113,11 +115,11 @@ npm run audit:high
 
 Progi pokrycia w `vitest.config.ts`: linie 80, instrukcje 80, funkcje 75, gałęzie 70.
 
-CI na pull requestach odpala to na Node 22, 24 i 26 oraz CodeQL, Semgrep/OpenGrep, dependency review i gitleaks. OpenSSF Scorecard jest zaplanowany na `main` i nie chodzi na pull requestach. Odznak tych bramek nie ma w README, dopóki nie przejdą na domyślnej gałęzi.
+CI odpala tę macierz na Node 22, 24 i 26 oraz CodeQL, Semgrep/OpenGrep, dependency review i gitleaks. OpenSSF Scorecard uruchamia się na `main` oraz cyklicznie.
 
 ## Bezpieczeństwo
 
-Zgłoszenia: [SECURITY.md](SECURITY.md). Wydanie 1.0.1 naprawiło wstrzykiwanie poleceń przez powłokę. Dalsze poprawki wchodzą w 2.0.0; patrz [CHANGELOG.md](CHANGELOG.md). Dopóki ta wersja nie jest opublikowana, nie ma ich w tarballu 1.0.1.
+Zgłoszenia: [SECURITY.md](SECURITY.md). Wydanie `1.0.1` naprawiło wstrzykiwanie poleceń przez powłokę; pełne utwardzenie skanera, izolacja ścieżek, worker dla wyrażeń regularnych i publikacja OIDC z provenance wchodzą w `2.0.0` (patrz [CHANGELOG.md](CHANGELOG.md)).
 
 ## Licencja
 
