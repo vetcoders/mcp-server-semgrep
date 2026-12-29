@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [2.0.0] - 2026-12-19
+## [2.0.0] - 2026-12-29
 
 Breaking release from 1.0.1. `engines.node` is now `>=22`, and the server no longer installs a scanner. Independent open-source MCP server. Not affiliated with Semgrep, Inc.
 
@@ -22,7 +22,7 @@ Breaking release from 1.0.1. `engines.node` is now `>=22`, and the server no lon
 - Symlinks that resolve outside the allowed roots are rejected. The final path component uses `O_NOFOLLOW` where the platform supports it.
 - Rule YAML quotes scalars and escapes U+2028 and U+2029. `id`, `language`, and `severity` are quoted too.
 - Every tool input is checked at runtime. Unknown export formats and unknown tools fail.
-- The image no longer installs tools with `curl | sh`, and it runs as `USER node` with `semgrep==1.161.0`.
+- The image no longer installs tools with `curl | sh`, pins `node:22.24.0-bookworm-slim` by SHA-256 digest, and runs as `USER node` with `semgrep==1.161.0`.
 - Removed `test-token.js`, which logged server stderr, and the Smithery manifest.
 - Direct dependencies and overrides are updated. `npm audit` reports 0 vulnerabilities on the lockfile in this branch.
 - The 1.0.1 note below says `validateNoShellMetacharacters` rejects shell punctuation. Current code rejects control characters (NUL, CR, LF, TAB). `execFile` does not use a shell, so punctuation in file names stays allowed.
